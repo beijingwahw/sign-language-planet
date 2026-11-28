@@ -1,0 +1,20 @@
+{
+  "name": "手语星球 · 让每一次表达都有回应",
+  "short_name": "手语星球",
+  "description": "从基础手形开始，跟随示范与本地 AI 反馈，轻松练习手语。",
+  "id": "/",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#205f50",
+  "icons": [
+    {
+      "src": "/sign.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

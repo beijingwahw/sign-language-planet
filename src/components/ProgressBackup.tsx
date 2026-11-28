@@ -1,0 +1,91 @@
+import { useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
+import { AlertTriangle, CheckCircle2, Download, FileText, Upload } from 'lucide-react'
+import { buildProgressBackup, parseProgressBackup } from '../lib/backup'
+import type { BackupPreview } from '../lib/backup'
+import { localDay } from '../lib/storage'
+import { useLearning } from '../context/learning-context'
+import Modal from './Modal'
+
+export default function ProgressBackup() {
+  const { progress, replaceProgress } = useLearning()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [candidate, setCandidate] = useState<BackupPreview | null>(null)
+  const [reading, setReading] = useState(false)
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const hasData = progress.completed.length > 0
+    || progress.favorites.length > 0
+    || progress.practices.length > 0
+    || Object.keys(progress.quizResults).length > 0
+    || Object.keys(progress.reviews).length > 0
+    || Object.keys(progress.notes).length > 0
+
+  function exportBackup() {
+    const blob = new Blob([buildProgressBackup(progress)], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `手语星球-学习备份-${localDay()}.json`
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setNotice({ type: 'success', text: '备份文件已生成，未包含照片或摄像头画面' })
+  }
+
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    const input = event.currentTarget
+    if (!file) return
+    setReading(true)
+    setNotice(null)
+    setCandidate(null)
+    try {
+      if (!file.name.toLowerCase().endsWith('.json')) throw new Error('请选择 JSON 格式的学习备份文件')
+      if (file.size > 1024 * 1024) throw new Error('备份文件不能超过 1MB')
+      const parsed = parseProgressBackup(await file.text())
+      setCandidate(parsed)
+    } catch (error) {
+      setNotice({ type: 'error', text: error instanceof Error ? error.message : '无法读取备份，请重新选择文件' })
+    } finally {
+      setReading(false)
+      input.value = ''
+    }
+  }
+
+  function confirmRestore() {
+    if (!candidate) return
+    replaceProgress(candidate.progress)
+    setCandidate(null)
+    setNotice({ type: 'success', text: '学习记录已恢复，笔记和复习计划也已同步' })
+  }
+
+  return (
+    <div className="progress-backup">
+      <div className="backup-actions">
+        <button className="text-button" onClick={exportBackup} disabled={!hasData} title={hasData ? '下载学习记录' : '开始学习后即可导出'}><Download size={15} />导出备份</button>
+        <button className="text-button" onClick={() => fileInputRef.current?.click()} disabled={reading}><Upload size={15} />{reading ? '读取中…' : '导入备份'}</button>
+      </div>
+      <input ref={fileInputRef} type="file" accept=".json,application/json" aria-label="导入学习备份" onChange={importBackup} hidden />
+      <p className="backup-hint">备份包含笔记文字，请妥善保管；不包含任何影像。</p>
+      {notice && <p className={`backup-notice ${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}>{notice.text}</p>}
+
+      {candidate && (
+        <Modal title="确认恢复这份学习备份？" onClose={() => setCandidate(null)}>
+          <div className="modal-feature-icon"><FileText size={27} /></div>
+          <p className="modal-description">备份校验通过。恢复后将覆盖当前浏览器中的学习记录，且无法撤销，建议先导出当前记录。</p>
+          <div className="backup-preview-stats">
+            <div><strong>{candidate.progress.completed.length}</strong><span>完成课程</span></div>
+            <div><strong>{candidate.progress.practices.length}</strong><span>练习记录</span></div>
+            <div><strong>{Object.values(candidate.progress.quizResults).filter((result) => result.passed).length}</strong><span>自测通过</span></div>
+            <div><strong>{Object.keys(candidate.progress.reviews).length}</strong><span>复习计划</span></div>
+            <div><strong>{Object.keys(candidate.progress.notes).length}</strong><span>课程笔记</span></div>
+          </div>
+          <p className="backup-export-time">导出时间：{new Date(candidate.exportedAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+          <p className="backup-warning"><AlertTriangle size={17} />此操作会替换当前学习记录，不会上传备份文件。</p>
+          <div className="modal-actions"><button className="button button-secondary" onClick={() => setCandidate(null)}>取消</button><button className="button button-danger" onClick={confirmRestore}><CheckCircle2 size={17} />确认覆盖并恢复</button></div>
+        </Modal>
+      )}
+    </div>
+  )
+}

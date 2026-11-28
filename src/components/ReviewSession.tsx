@@ -1,0 +1,72 @@
+import { useState } from 'react'
+import { ArrowRight, BookOpenCheck, Check, ChevronLeft, Lightbulb, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useAccessibility } from '../context/accessibility-context'
+import type { Lesson } from '../data/lessons'
+import type { ReviewEntry, ReviewResult } from '../lib/review'
+import HandIllustration from './HandIllustration'
+import Modal from './Modal'
+
+interface ReviewSessionProps {
+  lesson: Lesson
+  entry: ReviewEntry
+  early: boolean
+  onClose: () => void
+  onOutcome: (outcome: ReviewResult) => void
+}
+
+export default function ReviewSession({ lesson, entry, early, onClose, onOutcome }: ReviewSessionProps) {
+  const { allowsAnimation } = useAccessibility()
+  const [showAnswer, setShowAnswer] = useState(false)
+  const [step, setStep] = useState(0)
+
+  return (
+    <Modal title={`复习 · ${lesson.title}`} onClose={onClose} className="review-session-modal">
+      <div className="review-session-progress">
+        <span>{showAnswer ? '对照示范，诚实自评' : '不看示范，先回忆试做'}</span>
+        <span>{showAnswer ? '2' : '1'} / 2</span>
+        <progress max={2} value={showAnswer ? 2 : 1} aria-label="复习流程进度" />
+      </div>
+      <p className="review-session-context">阶段 {entry.level + 1} · 已复习 {entry.reviewCount} 次{early ? ' · 提前复习' : ''}</p>
+
+      {!showAnswer ? (
+        <section aria-label="回忆并试做">
+          <div className={`review-recall-prompt theme-${lesson.theme}`}>
+            <span className="review-recall-icon"><BookOpenCheck size={25} /></span>
+            <h3>“{lesson.title}”怎么做？</h3>
+            <p>先不看答案，在脑中回忆动作，再自然地试做一次。想不起来也没关系。</p>
+            <ul>
+              <li>手放在什么位置？</li>
+              <li>哪些手指伸展，哪些手指弯曲？</li>
+              <li>{lesson.motion ? '动作怎样做，需要重复几次？' : '怎样让手形清楚、稳定？'}</li>
+            </ul>
+          </div>
+          <div className="review-session-actions">
+            <button className="button button-secondary" onClick={onClose}>稍后再复习</button>
+            <button className="button button-primary" onClick={() => setShowAnswer(true)}>试过了，查看示范<ArrowRight size={16} /></button>
+          </div>
+        </section>
+      ) : (
+        <section aria-label="查看示范并自评">
+          <div className={`review-session-demo theme-${lesson.theme}`}>
+            <div className="review-session-hand"><HandIllustration shape={lesson.shape} motion={lesson.motion} showMotion={lesson.motion !== undefined} playing={lesson.motion !== undefined && allowsAnimation} /></div>
+            <strong>{lesson.shapeLabel}</strong>
+          </div>
+          <div className="review-session-steps" role="group" aria-label="复习动作步骤">
+            {lesson.steps.map((item, index) => <button key={item.title} className={step === index ? 'active' : ''} aria-pressed={step === index} onClick={() => setStep(index)}><span>{index + 1}</span>{item.title}</button>)}
+          </div>
+          <p className="review-current-step" aria-live="polite">{lesson.steps[step].description}</p>
+          <p className="review-session-motion-note">{lesson.motion && !allowsAnimation ? '已减少动画，可点击步骤逐项对照。' : '慢慢对照，不需要追求动作幅度或速度。'}</p>
+          <div className="review-self-rating"><h3>这次复习感觉怎么样？</h3><p>按自己的真实感受选择。自评只调整你的复习计划，不是 AI 对记忆能力的判断。</p></div>
+          <div className="review-session-actions">
+            <button className="button button-secondary" onClick={() => setShowAnswer(false)}><ChevronLeft size={16} />再试一次</button>
+            <button className="button button-quiet" onClick={() => onOutcome('again')}><RotateCcw size={15} />还需巩固</button>
+            <button className="button button-primary" onClick={() => onOutcome('remembered')}><Check size={15} />已经掌握</button>
+          </div>
+          <Link to={`/lesson/${lesson.id}`} className="review-full-lesson"><Lightbulb size={14} />需要更多讲解？查看完整课程<ArrowRight size={14} /></Link>
+        </section>
+      )}
+      {early && <p className="review-early-note">提前复习也会记录自评，下一次日期从今天重新计算。</p>}
+    </Modal>
+  )
+}
