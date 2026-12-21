@@ -1,6 +1,6 @@
-import { LESSONS } from '../data/lessons'
-import { createReviewEntry } from './review'
-import type { ReviewEntry, ReviewLevel } from './review'
+import { LESSONS } from '../data/lessons.ts'
+import { createReviewEntry } from './review.ts'
+import type { ReviewEntry, ReviewLevel } from './review.ts'
 
 export interface PracticeRecord {
   id: string
@@ -162,7 +162,7 @@ export function normalizeProgress(input: unknown): ProgressState {
           && typeof item.score === 'number' && Number.isFinite(item.score)
           && typeof item.completedAt === 'string' && Number.isFinite(Date.parse(item.completedAt))
           && (item.source === 'camera' || item.source === 'sample' || item.source === 'photo')
-      }).slice(0, 100)
+      }).map((record) => ({ ...record, score: Math.max(0, Math.min(100, record.score)) })).slice(0, 100)
     : []
   const completedAt = loadCompletedAt(value.completedAt, completed)
   const quizResults = loadQuizResults(value.quizResults, lessonIds)
