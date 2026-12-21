@@ -1,4 +1,4 @@
-export const OFFLINE_CACHE_NAME = 'sign-language-planet-v1'
+export const OFFLINE_CACHE_NAME = 'sign-language-planet-v2'
 
 export async function registerOfflineWorker(): Promise<boolean> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return false

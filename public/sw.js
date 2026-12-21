@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sign-language-planet-v1'
+const CACHE_NAME = 'sign-language-planet-v2'
 const CORE_ASSETS = [
   '/',
   '/index.html',

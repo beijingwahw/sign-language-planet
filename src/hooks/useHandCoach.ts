@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { detectThumbBends, detectWave, evaluateHandShape, getThumbExtension } from '../lib/handAnalysis'
 import { MOTION_TEXT } from '../lib/motion'
+import { advanceStability, appendRecentThumbPoint, appendRecentWavePoint, createCoachSession, resetStability } from '../lib/coachSession'
+import type { CoachSessionState } from '../lib/coachSession'
 import type {
   CameraStatus,
   CoachFeedback,
@@ -24,14 +26,9 @@ interface HandCoach {
   resetFeedback(): void
 }
 
-interface CoachSession {
-  target: CoachTarget
-  stableFrames: number
-  stableSince: number | null
+interface CoachSession extends CoachSessionState {
   waveHistory: { x: number; y: number; time: number }[]
   thumbHistory: { extension: number; time: number }[]
-  motionComplete: boolean
-  success: boolean
 }
 
 const FRAME_INTERVAL = 110
@@ -241,13 +238,9 @@ export function useHandCoach(): HandCoach {
     const controller = new AbortController()
     abortRef.current = controller
     sessionRef.current = {
-      target,
-      stableFrames: 0,
-      stableSince: null,
+      ...createCoachSession(target),
       waveHistory: [],
       thumbHistory: [],
-      motionComplete: false,
-      success: false,
     }
     lastFrameAtRef.current = 0
     setCameraStatus('requesting')
@@ -346,8 +339,7 @@ export function useHandCoach(): HandCoach {
         const motionComplete = !motionText || session.motionComplete
 
         if (detected.length !== 21) {
-          session.stableFrames = 0
-          session.stableSince = null
+          Object.assign(session, resetStability(session))
           setFeedback(noHandFeedback('camera', width, height, motionComplete))
           schedule()
           return
@@ -359,20 +351,17 @@ export function useHandCoach(): HandCoach {
         const meetsTarget = evaluation.matched && evaluation.score >= minimumScore
         if (meetsTarget && target.motion === 'wave' && !session.motionComplete) {
           const wrist = detected[0]
-          session.waveHistory.push({ x: wrist.x, y: wrist.y, time: now })
-          session.waveHistory = session.waveHistory.filter((point) => now - point.time <= 4000)
+          session.waveHistory = appendRecentWavePoint(session.waveHistory, { x: wrist.x, y: wrist.y, time: now })
           session.motionComplete = detectWave(session.waveHistory)
         }
         if (meetsTarget && collectingThumbMotion) {
           const extension = getThumbExtension(detected)
-          session.thumbHistory.push({ extension, time: now })
-          session.thumbHistory = session.thumbHistory.filter((point) => now - point.time <= 5000)
+          session.thumbHistory = appendRecentThumbPoint(session.thumbHistory, { extension, time: now })
           session.motionComplete = detectThumbBends(session.thumbHistory)
         }
 
         if (!meetsTarget) {
-          session.stableFrames = 0
-          session.stableSince = null
+          Object.assign(session, resetStability(session))
           setFeedback({
             source: 'camera',
             status: 'adjust',
@@ -394,8 +383,7 @@ export function useHandCoach(): HandCoach {
         }
 
         if (motionText && !session.motionComplete) {
-          session.stableFrames = 0
-          session.stableSince = null
+          Object.assign(session, resetStability(session))
           setFeedback({
             source: 'camera',
             status: 'motion',
@@ -414,16 +402,14 @@ export function useHandCoach(): HandCoach {
           return
         }
 
-        if (session.stableSince === null) session.stableSince = now
-        session.stableFrames += 1
-        const stableDuration = now - session.stableSince
         const requiredDuration = target.holdDuration ?? MIN_STABLE_DURATION
         const requiredFrames = target.holdDuration === undefined
           ? REQUIRED_STABLE_FRAMES
           : Math.max(1, Math.ceil(target.holdDuration / FRAME_INTERVAL))
-        const progress = Math.min(1, session.stableFrames / requiredFrames, stableDuration / requiredDuration)
-        const succeeded = session.stableFrames >= requiredFrames && stableDuration >= requiredDuration
-        if (succeeded) session.success = true
+        const stability = advanceStability(session, now, requiredFrames, requiredDuration)
+        Object.assign(session, stability.session)
+        const progress = stability.progress
+        const succeeded = stability.succeeded
         setFeedback({
           source: 'camera',
           status: succeeded ? 'success' : 'hold',

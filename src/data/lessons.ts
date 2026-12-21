@@ -311,7 +311,7 @@ export const LESSONS: Lesson[] = [
     },
     reference: {
       label: '中聋网 · 手语日常用语',
-      url: 'http://www.cndcm.cn/html/xylm/shouyupeixun/13214_1.html',
+      url: 'https://www.cndcm.cn/html/xylm/shouyupeixun/13214_1.html',
     },
     steps: [
       { title: '伸出拇指', description: '其余四指自然握拢，拇指伸直，手放在胸前舒适的位置。' },

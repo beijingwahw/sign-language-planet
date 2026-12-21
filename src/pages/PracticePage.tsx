@@ -316,7 +316,7 @@ export default function PracticePage() {
             <div className="coach-panel-heading"><span className="coach-avatar"><Sparkles size={22} /></span><div><h2>AI 手形教练</h2><p>细致观察，陪你慢慢练</p></div><span className={`coach-status ${cameraStatus === 'active' || feedback ? 'online' : ''}`}>{cameraStatus === 'active' ? '指导中' : feedback ? '已分析' : '待开始'}</span></div>
             <div className="coach-reference"><div><span className="eyebrow">对照手形</span><h3>{lesson.title}</h3><p>{lesson.shapeLabel}{motionText ? `，然后${motionText.hint}` : ''}</p><small>{difficulty.label} · ≥{difficulty.minimumScore} 分 · 保持 {(difficulty.holdDuration / 1000).toFixed(1)} 秒</small></div><HandIllustration shape={lesson.shape} showMotion={lesson.motion !== undefined} motion={lesson.motion} /></div>
 
-            <div className={`coach-feedback ${feedback?.status === 'success' ? 'is-success' : ''}`} aria-live="polite">
+            <div className={`coach-feedback ${feedback?.status === 'success' ? 'is-success' : ''}`} aria-live="polite" aria-busy={isImageBusy || modelStatus === 'loading'}>
               <div className="coach-score-row">
                 <div className={`score-display ${feedback?.score === null || !feedback ? 'is-empty' : ''}`}><strong>{feedback?.score ?? '—'}</strong><span>目标 {difficulty.minimumScore} 分</span></div>
                 <div className="coach-feedback-copy"><span className={`feedback-status-dot ${feedback?.status ?? ''}`} /><h3>{statusTitle}</h3><p>{statusDetail}</p></div>

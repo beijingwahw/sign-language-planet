@@ -19,6 +19,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  Share2,
   Sparkles,
 } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
@@ -37,6 +38,7 @@ export default function LessonDetail() {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [autoPlaying, setAutoPlaying] = useState(false)
+  const [shareNotice, setShareNotice] = useState<string | null>(null)
   const hasMotion = lesson?.motion !== undefined
   const stepCount = lesson?.steps.length ?? 0
   const isAutoPlaying = autoPlaying && allowsAnimation
@@ -101,6 +103,24 @@ export default function LessonDetail() {
     setStep((current) => Math.min(stepCount - 1, current + 1))
   }
 
+  async function shareLesson() {
+    if (!lesson) return
+    const url = window.location.href
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `手语星球 · ${lesson.title}`, text: lesson.subtitle, url })
+        return
+      }
+      await navigator.clipboard.writeText(url)
+      setShareNotice('课程链接已复制')
+      window.setTimeout(() => setShareNotice(null), 2400)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setShareNotice('暂时无法分享，请复制浏览器地址')
+      window.setTimeout(() => setShareNotice(null), 3000)
+    }
+  }
+
   function toggleAutoPlaying() {
     if (!allowsAnimation) return
     setAutoPlaying((current) => !current)
@@ -112,8 +132,10 @@ export default function LessonDetail() {
       <nav className="breadcrumb" aria-label="面包屑"><Link to="/lessons">手语课堂</Link><ChevronRight size={14} /><span>{lesson.category}</span><ChevronRight size={14} /><strong>{lesson.title}</strong></nav>
       <div className="lesson-detail-heading">
         <div><Link to="/lessons" className="back-link"><ArrowLeft size={17} />返回课程</Link><h1>{lesson.title}<span className="lesson-title-dot">.</span></h1><p>{lesson.subtitle}</p></div>
-        <button className={`button button-secondary favorite-detail-button ${isFavorite ? 'is-favorite' : ''}`} aria-pressed={isFavorite} onClick={() => toggleFavorite(lesson.id)}><Bookmark size={18} fill={isFavorite ? 'currentColor' : 'none'} />{isFavorite ? '已收藏' : '收藏课程'}</button>
+        <div className="lesson-heading-actions"><button className="button button-secondary share-detail-button" type="button" onClick={() => void shareLesson()}><Share2 size={17} />分享</button><button className={`button button-secondary favorite-detail-button ${isFavorite ? 'is-favorite' : ''}`} aria-pressed={isFavorite} onClick={() => toggleFavorite(lesson.id)}><Bookmark size={18} fill={isFavorite ? 'currentColor' : 'none'} />{isFavorite ? '已收藏' : '收藏课程'}</button></div>
       </div>
+
+      {shareNotice && <p className="share-notice" role="status">{shareNotice}</p>}
 
       <div className="lesson-detail-grid">
         <section className={`lesson-demo theme-${lesson.theme}`}>
@@ -132,7 +154,7 @@ export default function LessonDetail() {
           {isAutoPlaying && <div className="auto-step-status"><span>自动分步中</span><div className="auto-step-progress" aria-hidden="true"><span style={{ width: `${(step + 1) / lesson.steps.length * 100}%` }} /></div><span>{step + 1}/{lesson.steps.length}</span></div>}
           <div className="demo-steps" role="group" aria-label="动作步骤">
             {lesson.steps.map((item, index) => (
-              <button key={item.title} className={step === index ? 'active' : ''} aria-pressed={step === index} onClick={() => selectStep(index)}>
+              <button key={item.title} className={step === index ? 'active' : ''} aria-pressed={step === index} aria-current={step === index ? 'step' : undefined} onClick={() => selectStep(index)}>
                 <span>{step > index ? <Check size={14} /> : index + 1}</span><small>第 {index + 1} 步</small><strong>{item.title}</strong>
               </button>
             ))}
