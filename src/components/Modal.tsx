@@ -25,6 +25,7 @@ export default function Modal({ title, children, onClose, className = '' }: Moda
       ref={dialogRef}
       className={`modal ${className}`}
       aria-labelledby={titleId}
+      aria-modal="true"
       onCancel={(event) => {
         event.preventDefault()
         onClose()

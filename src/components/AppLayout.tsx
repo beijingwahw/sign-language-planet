@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BarChart3,
   Bell,
@@ -48,6 +48,9 @@ export default function AppLayout() {
   const navigate = useNavigate()
   const { progress, stats } = useLearning()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
+  const mobileCloseButtonRef = useRef<HTMLButtonElement>(null)
+  const wasMobileOpen = useRef(false)
   const [dialog, setDialog] = useState<DialogType>(null)
   const { showGuide, completeOnboarding, reopenGuide } = useOnboarding()
   const nextLesson = getLesson(progress.lastLessonId) ?? getLesson('hello')
@@ -69,6 +72,42 @@ export default function AppLayout() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [location.pathname, location.hash])
 
+  useEffect(() => {
+    if (!mobileOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setMobileOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [mobileOpen])
+
+  useEffect(() => {
+    if (!mobileOpen) return
+    const keepFocusInNavigation = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const sidebar = document.getElementById('primary-navigation')
+      const focusable = sidebar?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
+      if (!focusable?.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', keepFocusInNavigation)
+    return () => window.removeEventListener('keydown', keepFocusInNavigation)
+  }, [mobileOpen])
+
+  useEffect(() => {
+    if (mobileOpen) mobileCloseButtonRef.current?.focus()
+    if (!mobileOpen && wasMobileOpen.current) mobileMenuButtonRef.current?.focus()
+    wasMobileOpen.current = mobileOpen
+  }, [mobileOpen])
+
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
@@ -80,12 +119,12 @@ export default function AppLayout() {
     <div className="app-shell">
       <a className="skip-link" href="#main-content">跳至主要内容</a>
       {mobileOpen && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
-      <aside className={`sidebar ${mobileOpen ? 'is-open' : ''}`}>
+      <aside id="primary-navigation" className={`sidebar ${mobileOpen ? 'is-open' : ''}`}>
         <Link to="/" className="brand" onClick={() => setMobileOpen(false)}>
           <span className="brand-mark"><Hand size={26} strokeWidth={1.7} /><Sparkles size={13} /></span>
           <span><strong>手语星球</strong><small>SIGN & SHINE</small></span>
         </Link>
-        <button className="sidebar-close icon-button" aria-label="关闭导航" onClick={() => setMobileOpen(false)}><X size={20} /></button>
+        <button ref={mobileCloseButtonRef} className="sidebar-close icon-button" aria-label="关闭导航" onClick={() => setMobileOpen(false)}><X size={20} /></button>
         <nav className="sidebar-nav" aria-label="主导航">
           <p className="nav-caption">学习空间</p>
           {NAVIGATION.map(({ to, label, icon: Icon, end }) => (
@@ -123,7 +162,7 @@ export default function AppLayout() {
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-context">
-            <button className="mobile-menu icon-button" aria-label="打开导航" onClick={() => setMobileOpen(true)}><Menu size={22} /></button>
+            <button ref={mobileMenuButtonRef} className="mobile-menu icon-button" aria-label={mobileOpen ? '关闭导航' : '打开导航'} aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={() => setMobileOpen((open) => !open)}>{mobileOpen ? <X size={22} /> : <Menu size={22} />}</button>
             <span>{pageName}</span>
           </div>
           <div className="topbar-actions">
