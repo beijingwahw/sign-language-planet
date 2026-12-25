@@ -6,6 +6,7 @@ import { MOTION_TEXT } from '../lib/motion'
 import { createCoachSession } from '../lib/coachSession'
 import type { CoachSessionState } from '../lib/coachSession'
 import { processCoachFrame } from '../lib/coachPipeline'
+import { beginCameraSession, cancelCameraSession, createCameraLifecycle, isCameraCallbackCurrent, stopMediaTracks } from '../lib/cameraLifecycle'
 import type {
   CameraStatus,
   CoachFeedback,
@@ -77,10 +78,6 @@ function getLandmarker(): Promise<HandLandmarker> {
     })
   }
   return sharedLandmarker
-}
-
-function stopStream(stream: MediaStream): void {
-  for (const track of stream.getTracks()) track.stop()
 }
 
 function waitForMetadata(video: HTMLVideoElement, signal: AbortSignal): Promise<void> {
@@ -167,7 +164,7 @@ export function useHandCoach(): HandCoach {
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const generationRef = useRef(0)
+  const lifecycleRef = useRef(createCameraLifecycle())
   const mountedRef = useRef(true)
   const lastFrameAtRef = useRef(0)
   const sessionRef = useRef<(CoachSessionState & {
@@ -185,7 +182,7 @@ export function useHandCoach(): HandCoach {
     abortRef.current = null
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     rafRef.current = null
-    if (streamRef.current) stopStream(streamRef.current)
+    if (streamRef.current) stopMediaTracks(streamRef.current)
     streamRef.current = null
     const video = videoRef.current
     if (video) {
@@ -195,7 +192,7 @@ export function useHandCoach(): HandCoach {
   }, [])
 
   const stopCamera = useCallback(() => {
-    generationRef.current += 1
+    lifecycleRef.current = cancelCameraSession(lifecycleRef.current)
     clearCameraResources()
     sessionRef.current = null
     if (!mountedRef.current) return
@@ -231,8 +228,9 @@ export function useHandCoach(): HandCoach {
   }, [])
 
   const startCamera = useCallback(async (target: CoachTarget) => {
-    generationRef.current += 1
-    const generation = generationRef.current
+    const session = beginCameraSession(lifecycleRef.current)
+    lifecycleRef.current = session.state
+    const generation = session.generation
     clearCameraResources()
     const controller = new AbortController()
     abortRef.current = controller
@@ -248,7 +246,7 @@ export function useHandCoach(): HandCoach {
     setIsSampleLoading(false)
 
     const isCurrent = () => mountedRef.current
-      && generationRef.current === generation
+      && isCameraCallbackCurrent(lifecycleRef.current, generation)
       && !controller.signal.aborted
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -280,7 +278,7 @@ export function useHandCoach(): HandCoach {
     }
 
     if (!isCurrent()) {
-      stopStream(stream)
+      stopMediaTracks(stream)
       return
     }
     streamRef.current = stream
@@ -368,15 +366,16 @@ export function useHandCoach(): HandCoach {
   }, [clearCameraResources, ensureModel])
 
   const analyzeSample = useCallback(async (image: HTMLImageElement, target: CoachTarget) => {
-    generationRef.current += 1
-    const generation = generationRef.current
+    const session = beginCameraSession(lifecycleRef.current)
+    lifecycleRef.current = session.state
+    const generation = session.generation
     clearCameraResources()
     sessionRef.current = null
     setCameraStatus('idle')
     setFeedback(null)
     setError(null)
     setIsSampleLoading(true)
-    const isCurrent = () => mountedRef.current && generationRef.current === generation
+    const isCurrent = () => mountedRef.current && isCameraCallbackCurrent(lifecycleRef.current, generation)
 
     try {
       if (image.naturalWidth === 0) await image.decode()
