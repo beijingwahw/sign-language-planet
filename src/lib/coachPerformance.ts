@@ -21,10 +21,58 @@ export interface FramePerformanceEvidence {
   reason: 'within-budget' | 'frame-age' | 'longtask' | 'stale-frame' | 'invalid-timestamps' | 'longtask-unsupported'
 }
 
+export interface PerformanceWindowSummary {
+  status: FramePerformanceStatus
+  sampleCount: number
+  observedCount: number
+  inconclusiveCount: number
+  degradedCount: number
+  maxFrameAge: number | null
+  maxLongTaskDuration: number | null
+  reason: 'within-budget' | 'degraded-sample' | 'insufficient-evidence' | 'no-samples'
+}
+
 export function detectLongTaskCapability(
   supportedEntryTypes: readonly string[] | undefined,
 ): PerformanceCapability {
   return supportedEntryTypes?.includes('longtask') ? 'supported' : 'unsupported'
+}
+
+export function summarizePerformanceWindow(
+  evidence: readonly FramePerformanceEvidence[],
+): PerformanceWindowSummary {
+  const degradedCount = evidence.filter((sample) => sample.status === 'degraded').length
+  const inconclusiveCount = evidence.filter((sample) => sample.status === 'inconclusive').length
+  const observedCount = evidence.length - inconclusiveCount
+  const frameAges = evidence.flatMap((sample) => sample.frameAge === null ? [] : [sample.frameAge])
+  const longTaskDurations = evidence.flatMap((sample) => sample.longTaskDuration === null ? [] : [sample.longTaskDuration])
+  if (evidence.length === 0) {
+    return {
+      status: 'inconclusive', sampleCount: 0, observedCount: 0, inconclusiveCount: 0,
+      degradedCount: 0, maxFrameAge: null, maxLongTaskDuration: null, reason: 'no-samples',
+    }
+  }
+  if (degradedCount > 0) {
+    return {
+      status: 'degraded', sampleCount: evidence.length, observedCount, inconclusiveCount,
+      degradedCount, maxFrameAge: frameAges.length ? Math.max(...frameAges) : null,
+      maxLongTaskDuration: longTaskDurations.length ? Math.max(...longTaskDurations) : null,
+      reason: 'degraded-sample',
+    }
+  }
+  if (inconclusiveCount > 0) {
+    return {
+      status: 'inconclusive', sampleCount: evidence.length, observedCount, inconclusiveCount,
+      degradedCount, maxFrameAge: frameAges.length ? Math.max(...frameAges) : null,
+      maxLongTaskDuration: longTaskDurations.length ? Math.max(...longTaskDurations) : null,
+      reason: 'insufficient-evidence',
+    }
+  }
+  return {
+    status: 'good', sampleCount: evidence.length, observedCount, inconclusiveCount,
+    degradedCount, maxFrameAge: Math.max(...frameAges),
+    maxLongTaskDuration: Math.max(...longTaskDurations), reason: 'within-budget',
+  }
 }
 
 export function getFrameAge(provenance: FrameProvenance): number | null {

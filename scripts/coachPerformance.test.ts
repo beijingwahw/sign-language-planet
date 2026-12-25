@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assessFramePerformance, detectLongTaskCapability, getFrameAge } from '../src/lib/coachPerformance.ts'
+import { assessFramePerformance, detectLongTaskCapability, getFrameAge, summarizePerformanceWindow } from '../src/lib/coachPerformance.ts'
 
 const provenance = { generation: 3, frameEpoch: 8, capturedAt: 1000, analyzedAt: 1100 }
 
@@ -61,4 +61,20 @@ test('performance evidence rejects backwards frame timestamps', () => {
     longTaskCapability: 'supported',
   })
   assert.deepEqual([evidence.status, evidence.reason, evidence.frameAge], ['inconclusive', 'invalid-timestamps', null])
+})
+
+test('performance window summary never upgrades partial evidence to a pass', () => {
+  const good = assessFramePerformance({ provenance, currentGeneration: 3, currentFrameEpoch: 8, longTaskCapability: 'supported' })
+  const unsupported = assessFramePerformance({ provenance, currentGeneration: 3, currentFrameEpoch: 8, longTaskCapability: 'unsupported' })
+  const degraded = assessFramePerformance({
+    provenance: { ...provenance, analyzedAt: 1500 }, currentGeneration: 3, currentFrameEpoch: 8,
+    longTaskCapability: 'supported', maxFrameAge: 250,
+  })
+  assert.deepEqual(summarizePerformanceWindow([]), {
+    status: 'inconclusive', sampleCount: 0, observedCount: 0, inconclusiveCount: 0,
+    degradedCount: 0, maxFrameAge: null, maxLongTaskDuration: null, reason: 'no-samples',
+  })
+  assert.equal(summarizePerformanceWindow([good, unsupported]).status, 'inconclusive')
+  assert.equal(summarizePerformanceWindow([good, degraded]).status, 'degraded')
+  assert.equal(summarizePerformanceWindow([good, good]).status, 'good')
 })
