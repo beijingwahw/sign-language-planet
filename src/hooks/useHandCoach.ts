@@ -6,7 +6,7 @@ import { MOTION_TEXT } from '../lib/motion'
 import { createCoachSession } from '../lib/coachSession'
 import type { CoachSessionState } from '../lib/coachSession'
 import { processCoachFrame } from '../lib/coachPipeline'
-import { beginCameraSession, cancelCameraSession, createCameraLifecycle, isCameraCallbackCurrent, stopMediaTracks } from '../lib/cameraLifecycle'
+import { beginCameraSession, canProcessVideoFrame, cancelCameraSession, createCameraLifecycle, isCameraCallbackCurrent, stopMediaTracks } from '../lib/cameraLifecycle'
 import type {
   CameraStatus,
   CoachFeedback,
@@ -305,7 +305,15 @@ export function useHandCoach(): HandCoach {
         }
         const session = sessionRef.current
         if (!session || session.target !== target) return
-        if (session.success || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+        const visibility = typeof document === 'undefined' ? 'visible' : document.visibilityState
+        const videoTrack = stream.getVideoTracks()[0]
+        if (session.success || !canProcessVideoFrame(lifecycleRef.current, generation, {
+          visibility,
+          readyState: video.readyState,
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+          track: videoTrack,
+        })) {
           schedule()
           return
         }

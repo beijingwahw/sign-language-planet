@@ -12,6 +12,20 @@ export interface CameraLifecycleState {
   frameEpoch: number
 }
 
+export interface VideoTrackState {
+  enabled?: boolean
+  muted?: boolean
+  readyState?: 'live' | 'ended' | string
+}
+
+export interface VideoFrameReadiness {
+  visibility: 'visible' | 'hidden' | string
+  readyState: number
+  videoWidth: number
+  videoHeight: number
+  track?: VideoTrackState
+}
+
 export function createCameraLifecycle(): CameraLifecycleState {
   return { active: false, generation: 0, frameEpoch: 0 }
 }
@@ -52,6 +66,20 @@ export function isCameraCallbackCurrent(
   frameEpoch = state.frameEpoch,
 ): boolean {
   return state.active && state.generation === generation && state.frameEpoch === frameEpoch
+}
+
+export function canProcessVideoFrame(
+  state: CameraLifecycleState,
+  generation: number,
+  frame: VideoFrameReadiness,
+): boolean {
+  if (!isCameraCallbackCurrent(state, generation)) return false
+  if (frame.visibility === 'hidden' || frame.readyState < 2) return false
+  if (frame.videoWidth <= 0 || frame.videoHeight <= 0) return false
+  if (!frame.track) return true
+  return frame.track.enabled !== false
+    && frame.track.muted !== true
+    && frame.track.readyState !== 'ended'
 }
 
 export function stopMediaTracks(source: TrackSource): void {

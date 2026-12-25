@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   advanceFrameEpoch,
   beginCameraSession,
+  canProcessVideoFrame,
   cancelCameraSession,
   createCameraLifecycle,
   isCameraCallbackCurrent,
@@ -26,6 +27,16 @@ test('camera lifecycle rejects stale frame epochs', () => {
   const next = advanceFrameEpoch(session.state)
   assert.equal(isCameraCallbackCurrent(next.state, session.generation, session.state.frameEpoch), false)
   assert.equal(isCameraCallbackCurrent(next.state, session.generation, next.frameEpoch), true)
+})
+
+test('camera lifecycle pauses processing for hidden, unready, or muted video', () => {
+  const session = beginCameraSession(createCameraLifecycle())
+  const base = { visibility: 'visible', readyState: 2, videoWidth: 640, videoHeight: 480, track: { readyState: 'live' as const } }
+  assert.equal(canProcessVideoFrame(session.state, session.generation, base), true)
+  assert.equal(canProcessVideoFrame(session.state, session.generation, { ...base, visibility: 'hidden' }), false)
+  assert.equal(canProcessVideoFrame(session.state, session.generation, { ...base, readyState: 1 }), false)
+  assert.equal(canProcessVideoFrame(session.state, session.generation, { ...base, track: { readyState: 'live', muted: true } }), false)
+  assert.equal(canProcessVideoFrame(session.state, session.generation, { ...base, track: { readyState: 'ended' } }), false)
 })
 
 test('camera lifecycle stops every media track during cleanup', () => {
