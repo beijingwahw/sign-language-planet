@@ -1,10 +1,11 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { detectThumbBends, detectWave, evaluateHandShape, getThumbExtension } from '../lib/handAnalysis'
+import { evaluateHandShape } from '../lib/handAnalysis'
 import { MOTION_TEXT } from '../lib/motion'
-import { advanceStability, appendRecentThumbPoint, appendRecentWavePoint, createCoachSession, resetStability } from '../lib/coachSession'
+import { createCoachSession } from '../lib/coachSession'
 import type { CoachSessionState } from '../lib/coachSession'
+import { processCoachFrame } from '../lib/coachPipeline'
 import type {
   CameraStatus,
   CoachFeedback,
@@ -24,11 +25,6 @@ interface HandCoach {
   stopCamera(): void
   analyzeSample(image: HTMLImageElement, target: CoachTarget): Promise<void>
   resetFeedback(): void
-}
-
-interface CoachSession extends CoachSessionState {
-  waveHistory: { x: number; y: number; time: number }[]
-  thumbHistory: { extension: number; time: number }[]
 }
 
 const FRAME_INTERVAL = 110
@@ -174,7 +170,10 @@ export function useHandCoach(): HandCoach {
   const generationRef = useRef(0)
   const mountedRef = useRef(true)
   const lastFrameAtRef = useRef(0)
-  const sessionRef = useRef<CoachSession | null>(null)
+  const sessionRef = useRef<(CoachSessionState & {
+    waveHistory: { x: number; y: number; time: number }[]
+    thumbHistory: { extension: number; time: number }[]
+  }) | null>(null)
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
   const [modelStatus, setModelStatus] = useState<ModelStatus>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -335,97 +334,23 @@ export function useHandCoach(): HandCoach {
         const now = performance.now()
         const width = video.videoWidth
         const height = video.videoHeight
-        const motionText = target.motion ? MOTION_TEXT[target.motion] : null
-        const motionComplete = !motionText || session.motionComplete
-
-        if (detected.length !== 21) {
-          Object.assign(session, resetStability(session))
-          setFeedback(noHandFeedback('camera', width, height, motionComplete))
-          schedule()
-          return
-        }
-
-        const collectingThumbMotion = target.motion === 'thumb-bend' && !session.motionComplete
-        const evaluation = evaluateHandShape(detected, target, collectingThumbMotion)
-        const minimumScore = target.minimumScore ?? 80
-        const meetsTarget = evaluation.matched && evaluation.score >= minimumScore
-        if (meetsTarget && target.motion === 'wave' && !session.motionComplete) {
-          const wrist = detected[0]
-          session.waveHistory = appendRecentWavePoint(session.waveHistory, { x: wrist.x, y: wrist.y, time: now })
-          session.motionComplete = detectWave(session.waveHistory)
-        }
-        if (meetsTarget && collectingThumbMotion) {
-          const extension = getThumbExtension(detected)
-          session.thumbHistory = appendRecentThumbPoint(session.thumbHistory, { extension, time: now })
-          session.motionComplete = detectThumbBends(session.thumbHistory)
-        }
-
-        if (!meetsTarget) {
-          Object.assign(session, resetStability(session))
-          setFeedback({
-            source: 'camera',
-            status: 'adjust',
-            title: evaluation.matched ? '接近目标，再精准一点' : adjustmentTitle(evaluation),
-            detail: evaluation.matched
-              ? `当前匹配 ${evaluation.score} 分，本次目标 ${minimumScore} 分`
-              : evaluation.tips.join('；') || '请对照目标手形调整手指',
-            score: evaluation.score,
-            progress: 0,
-            matched: false,
-            motionComplete: !motionText || session.motionComplete,
-            landmarks: detected,
-            width,
-            height,
-            evaluation,
-          })
-          schedule()
-          return
-        }
-
-        if (motionText && !session.motionComplete) {
-          Object.assign(session, resetStability(session))
-          setFeedback({
-            source: 'camera',
-            status: 'motion',
-            title: motionText.startTitle,
-            detail: motionText.instruction,
-            score: evaluation.score,
-            progress: 0,
-            matched: true,
-            motionComplete: false,
-            landmarks: detected,
-            width,
-            height,
-            evaluation,
-          })
-          schedule()
-          return
-        }
-
         const requiredDuration = target.holdDuration ?? MIN_STABLE_DURATION
         const requiredFrames = target.holdDuration === undefined
           ? REQUIRED_STABLE_FRAMES
           : Math.max(1, Math.ceil(target.holdDuration / FRAME_INTERVAL))
-        const stability = advanceStability(session, now, requiredFrames, requiredDuration)
-        Object.assign(session, stability.session)
-        const progress = stability.progress
-        const succeeded = stability.succeeded
-        setFeedback({
+        const frame = processCoachFrame({
           source: 'camera',
-          status: succeeded ? 'success' : 'hold',
-          title: succeeded ? '练习成功' : '手形正确，保持稳定',
-          detail: succeeded
-            ? motionText ? motionText.success : '手形稳定，完成得很棒'
-            : `保持当前手形，稳定进度 ${Math.min(session.stableFrames, requiredFrames)}/${requiredFrames}`,
-          score: evaluation.score,
-          progress: succeeded ? 1 : progress,
-          matched: true,
-          motionComplete: !motionText || session.motionComplete,
+          target,
+          session,
           landmarks: detected,
+          now,
           width,
           height,
-          evaluation,
+          requiredFrames,
+          requiredDuration,
         })
+        Object.assign(session, frame.session)
+        setFeedback(frame.feedback)
         schedule()
       }
 

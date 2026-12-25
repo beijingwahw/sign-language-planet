@@ -1,8 +1,37 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { advanceStability, appendRecentThumbPoint, appendRecentWavePoint, createCoachSession, resetStability } from '../src/lib/coachSession.ts'
+import { processCoachFrame } from '../src/lib/coachPipeline.ts'
 
 const target = { shape: 'open' as const }
+
+function pipelineSession() {
+  return { ...createCoachSession(target), waveHistory: [], thumbHistory: [] }
+}
+
+test('coach pipeline emits a camera no-hand state without mutating the session', () => {
+  const session = pipelineSession()
+  const result = processCoachFrame({
+    source: 'camera', target, session, landmarks: [], now: 100, width: 640, height: 480,
+    requiredFrames: 3, requiredDuration: 300,
+  })
+  assert.equal(result.feedback.status, 'no-hand')
+  assert.equal(result.feedback.motionComplete, true)
+  assert.deepEqual(session, pipelineSession())
+  assert.notEqual(result.session, session)
+})
+
+test('coach pipeline routes malformed landmarks to an adjustment state', () => {
+  const session = pipelineSession()
+  const landmarks = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }))
+  const result = processCoachFrame({
+    source: 'camera', target, session, landmarks, now: 100, width: 640, height: 480,
+    requiredFrames: 3, requiredDuration: 300,
+  })
+  assert.equal(result.feedback.status, 'adjust')
+  assert.equal(result.feedback.matched, false)
+  assert.equal(result.session.stableFrames, 0)
+})
 
 test('starts with no stability progress', () => {
   const session = createCoachSession(target)
