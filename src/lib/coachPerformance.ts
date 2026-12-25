@@ -70,8 +70,9 @@ export function summarizePerformanceWindow(
   }
   return {
     status: 'good', sampleCount: evidence.length, observedCount, inconclusiveCount,
-    degradedCount, maxFrameAge: Math.max(...frameAges),
-    maxLongTaskDuration: Math.max(...longTaskDurations), reason: 'within-budget',
+    degradedCount, maxFrameAge: frameAges.length ? Math.max(...frameAges) : null,
+    maxLongTaskDuration: longTaskDurations.length ? Math.max(...longTaskDurations) : null,
+    reason: 'within-budget',
   }
 }
 

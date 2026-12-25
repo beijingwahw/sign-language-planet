@@ -78,3 +78,13 @@ test('performance window summary never upgrades partial evidence to a pass', () 
   assert.equal(summarizePerformanceWindow([good, degraded]).status, 'degraded')
   assert.equal(summarizePerformanceWindow([good, good]).status, 'good')
 })
+
+test('performance window summary keeps missing good metrics nullable', () => {
+  const summary = summarizePerformanceWindow([{
+    status: 'good', capability: 'supported', frameAge: 100, longTaskDuration: null, reason: 'within-budget',
+  }])
+  assert.deepEqual(summary, {
+    status: 'good', sampleCount: 1, observedCount: 1, inconclusiveCount: 0,
+    degradedCount: 0, maxFrameAge: 100, maxLongTaskDuration: null, reason: 'within-budget',
+  })
+})
