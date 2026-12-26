@@ -20,7 +20,7 @@ function LessonDetailRoute() {
 export default function App() {
   return (
     <AccessibilityProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <LearningProvider>
           <Routes>
             <Route element={<AppLayout />}>
