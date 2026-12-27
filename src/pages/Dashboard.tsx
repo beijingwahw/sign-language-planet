@@ -82,7 +82,7 @@ export default function Dashboard() {
             </Link>
             <Link to={`/practice?lesson=${nextLesson.id}`} className={stats.todayPractice ? 'is-done' : ''}>
               {stats.todayPractice ? <Check size={16} /> : <Circle size={16} />}
-              <span>完成一次 AI 练习</span><ChevronRight size={15} />
+              <span>完成一次摄像头或照片分析</span><ChevronRight size={15} />
             </Link>
           </div>
           <p className="goal-encouragement">不必着急，自己的节奏刚刚好。</p>

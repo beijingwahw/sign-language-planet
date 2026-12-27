@@ -44,7 +44,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
       if (!getLesson(event.lessonId)) return current
       return current.lastLessonId === event.lessonId ? current : { ...current, lastLessonId: event.lessonId }
     case 'recordPractice':
-      if (!getLesson(event.record.lessonId)) return current
+      if (!getLesson(event.record.lessonId) || event.record.source === 'sample' || !Number.isFinite(event.record.score)) return current
       return {
         ...current,
         practices: [{ ...event.record, score: Math.max(0, Math.min(100, event.record.score)) }, ...current.practices].slice(0, 100),

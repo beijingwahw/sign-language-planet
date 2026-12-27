@@ -39,6 +39,7 @@ import { FINGER_LABELS, TARGET_SHAPES } from '../lib/handAnalysis'
 import type { FingerName } from '../types/coach'
 import { PRACTICE_DIFFICULTIES } from '../types/practice'
 import { MOTION_TEXT } from '../lib/motion'
+import { practiceRecordSource, settlePhotoRead } from '../lib/practiceEvidence'
 
 const FINGERS: FingerName[] = ['thumb', 'index', 'middle', 'ring', 'pinky']
 const MAX_PHOTO_SIZE = 10 * 1024 * 1024
@@ -109,13 +110,13 @@ export default function PracticePage() {
   }, [])
 
   useEffect(() => {
-    if (feedback?.status !== 'success' || feedback.score === null) return
-    const recordKey = `${lesson.id}-${feedback.source}-${imageKind}`
+    const source = practiceRecordSource(feedback, imageKind)
+    if (!source || feedback?.score == null) return
+    const recordKey = `${lesson.id}-${source}`
     if (recordedRef.current === recordKey) return
     recordedRef.current = recordKey
-    const source = feedback.source === 'camera' ? 'camera' : imageKind === 'photo' ? 'photo' : 'sample'
     recordPractice(lesson.id, feedback.score, source)
-    if (feedback.source === 'camera') completeLesson(lesson.id)
+    if (source === 'camera') completeLesson(lesson.id)
   }, [feedback, imageKind, lesson.id, recordPractice, completeLesson])
 
   function resetSession() {
@@ -221,14 +222,14 @@ export default function PracticePage() {
       if (photoRequestRef.current !== requestId) return
       await analyzeSample(image, coachTarget)
     } catch {
-      if (photoRequestRef.current === requestId) {
+      settlePhotoRead(requestId, photoRequestRef.current, () => setIsPhotoReading(false), () => {
         clearPhoto()
         setImageKind('official')
         setMode('camera')
         setPhotoError('无法读取这张图片，请选择未损坏的 JPG、PNG 或 WebP 图片')
-      }
+      })
     } finally {
-      if (photoRequestRef.current === requestId) setIsPhotoReading(false)
+      settlePhotoRead(requestId, photoRequestRef.current, () => setIsPhotoReading(false))
     }
   }
 
@@ -244,7 +245,7 @@ export default function PracticePage() {
     : modelStatus === 'loading' && mode === 'camera'
       ? '模型只在本地运行，不需要上传画面'
       : feedback?.detail ?? '先看示范，再让 AI 陪你练习'
-  const previewUrl = imageKind === 'photo' && photoUrl ? photoUrl : '/examples/thumbs-up.jpg'
+  const previewUrl = imageKind === 'photo' && photoUrl ? photoUrl : `${import.meta.env.BASE_URL}examples/thumbs-up.jpg`
 
   return (
     <div className="practice-page">
@@ -291,7 +292,7 @@ export default function PracticePage() {
               )}
               {mode === 'camera' && cameraStatus === 'requesting' && <div className="camera-loading"><LoaderCircle className="spin" size={35} /><h2>正在连接摄像头</h2><p>请在浏览器提示中允许访问摄像头</p><button className="button button-secondary" onClick={handleStop}>取消</button></div>}
               {mode === 'camera' && hasCameraError && (
-                <div className="camera-empty camera-error-state"><span className="camera-error-icon"><CameraOff size={32} /></span><h2>{modelStatus === 'error' ? 'AI 暂时无法启动' : '摄像头暂时不可用'}</h2><p>{error}</p><button className="button button-primary" onClick={prepareCamera}><RotateCcw size={17} />重新尝试</button><button className="text-button" onClick={openPhotoPicker}><Upload size={15} />使用本地照片练习</button></div>
+                <div className="camera-empty camera-error-state"><span className="camera-error-icon"><CameraOff size={32} /></span><h2>{modelStatus === 'error' ? 'AI 暂时无法启动' : '摄像头暂时不可用'}</h2><p role="alert">{error}</p><button className="button button-primary" onClick={prepareCamera}><RotateCcw size={17} />重新尝试</button><button className="text-button" onClick={openPhotoPicker}><Upload size={15} />使用本地照片练习</button><Link className="text-button" to={`/lesson/${lesson.id}`}>无需 AI，返回课程示范<ArrowRight size={15} /></Link></div>
               )}
               {mode === 'sample' && isImageBusy && <div className="sample-loading"><LoaderCircle className="spin" size={24} /><span>{imageKind === 'photo' ? '正在本地读取并分析照片…' : '本地模型正在分析真实图片…'}</span></div>}
               {mode === 'camera' && cameraStatus === 'active' && (
@@ -310,6 +311,7 @@ export default function PracticePage() {
             {photoError && <div className="practice-error" role="alert"><Info size={18} /><span>{photoError}</span><button onClick={openPhotoPicker}>重新选择</button></div>}
             {error && !hasCameraError && <div className="practice-error" role="alert"><Info size={18} /><span>{error}</span>{modelStatus === 'error' && <button onClick={imageKind === 'photo' ? openPhotoPicker : runSample}>{imageKind === 'photo' ? '重新选择' : '重试'}</button>}</div>}
             <div className="camera-card-footer"><span><Info size={14} />AI 评估基础手形{motionText ? `与${motionText.action}动作` : ''}，不是手语翻译</span>{mode === 'sample' && (imageKind === 'official' ? <a href="https://ai.google.dev/edge/mediapipe/solutions/vision/gesture_recognizer" target="_blank" rel="noreferrer">示例来源：MediaPipe<ArrowRight size={13} /></a> : <span>照片只在当前页面使用，不保存</span>)}</div>
+            {error && !hasCameraError && <div className="practice-no-ai"><Link className="text-link" to={`/lesson/${lesson.id}`}>不使用 AI，继续学习课程示范<ArrowRight size={15} /></Link></div>}
           </section>
 
           <aside className="coach-panel">
@@ -318,7 +320,7 @@ export default function PracticePage() {
 
             <div className={`coach-feedback ${feedback?.status === 'success' ? 'is-success' : ''}`} aria-live="polite" aria-busy={isImageBusy || modelStatus === 'loading'}>
               <div className="coach-score-row">
-                <div className={`score-display ${feedback?.score === null || !feedback ? 'is-empty' : ''}`}><strong>{feedback?.score ?? '—'}</strong><span>目标 {difficulty.minimumScore} 分</span></div>
+                <div className={`score-display ${feedback?.score === null || !feedback ? 'is-empty' : ''}`}><strong>{feedback?.score ?? '—'}</strong><span>{mode === 'sample' ? imageKind === 'photo' ? '照片手形匹配' : '示例手形匹配' : `目标 ${difficulty.minimumScore} 分`}</span></div>
                 <div className="coach-feedback-copy"><span className={`feedback-status-dot ${feedback?.status ?? ''}`} /><h3>{statusTitle}</h3><p>{statusDetail}</p></div>
               </div>
               {feedback?.source === 'camera' && feedback.matched && <div className="stability-progress"><div><span>{feedback.status === 'success' ? '稳定保持完成' : '稳定保持进度'}</span><strong>{Math.round(feedback.progress * 100)}%</strong></div><progress max={1} value={feedback.progress} aria-label="手形稳定保持进度" /></div>}
@@ -335,17 +337,17 @@ export default function PracticePage() {
               <div className="coach-getting-started"><h3>这样练，效果更好</h3><div><span>1</span><p><strong>让手完整入镜</strong><small>手部距离镜头约 40–60 厘米</small></p></div><div><span>2</span><p><strong>对照目标手形</strong><small>先看目标与实际手指状态，再调整细节</small></p></div><div><span>3</span><p><strong>保持稳定，跟随反馈</strong><small>{difficulty.description}</small></p></div></div>
             )}
             {feedback?.status === 'success' ? (
-              <div className="practice-success"><CheckCircle2 size={22} /><div><h3>{feedback.source === 'camera' ? `第 ${completedReps}/${preferences.repeatGoal} 次练习完成` : imageKind === 'photo' ? '本地照片分析完成' : '官方示例分析完成'}</h3><p>{feedback.source === 'camera' ? '真实得分已保存，本课已标记为学会。' : '结果已保存，图片未离开本机；静态图不验证稳定保持或动态动作。'}</p></div><button className="text-button" onClick={feedback.source === 'camera' ? isGroupComplete ? finishSession : nextRepetition : imageKind === 'photo' ? openPhotoPicker : runSample}><RotateCcw size={15} />{feedback.source === 'camera' ? isGroupComplete ? '查看组练总结' : '下一次练习' : imageKind === 'photo' ? '更换照片' : '再分析一次'}</button></div>
+              <div className="practice-success"><CheckCircle2 size={22} /><div><h3>{feedback.source === 'camera' ? `第 ${completedReps}/${preferences.repeatGoal} 次练习完成` : imageKind === 'photo' ? '本地照片分析完成' : '官方示例分析完成'}</h3><p>{feedback.source === 'camera' ? '本次模型匹配分数已保存，本课已标记为完成。' : imageKind === 'photo' ? '照片的匹配结果已保存，图片未保存；不验证稳定保持或动态动作。' : '这是官方示例的模型匹配结果，不会计入你的学习成绩。'}</p></div><button className="text-button" onClick={feedback.source === 'camera' ? isGroupComplete ? finishSession : nextRepetition : imageKind === 'photo' ? openPhotoPicker : runSample}><RotateCcw size={15} />{feedback.source === 'camera' ? isGroupComplete ? '查看组练总结' : '下一次练习' : imageKind === 'photo' ? '更换照片' : '再分析一次'}</button></div>
             ) : feedback?.evaluation && feedback.evaluation.tips.length > 0 ? (
               <div className="coach-suggestions"><h3><Lightbulb size={17} />试试这样调整</h3>{feedback.evaluation.tips.map((tip) => <p key={tip}><Check size={14} />{tip}</p>)}</div>
             ) : feedback?.status === 'motion' ? <div className="coach-suggestions"><h3><Hand size={17} />加入动作</h3><p><Check size={14} />{motionText?.instruction ?? '保持当前手形'}</p></div> : null}
 
-            <div className="coach-note"><Info size={17} /><p>AI 反馈仅用于基础手形练习，不能识别完整手语句子。光线、角度和遮挡可能影响结果。</p></div>
+            <div className="coach-note"><Info size={17} /><p>AI 反馈仅用于基础手形练习，不能识别完整手语句子。光线、角度和遮挡可能影响结果。示例分数不计入个人练习；照片只反映静态手形。</p></div>
           </aside>
         </div>
       )}
       <div className="practice-bottom-note"><ShieldCheck size={18} /><p><strong>放心练习，不必紧张。</strong>这里没有排名，也不会保存你的影像。每一次尝试，都值得肯定。</p><span>支持 7 种基础手形</span></div>
-      <img ref={sampleImageRef} src="/examples/thumbs-up.jpg" alt="" className="sample-preload" aria-hidden="true" />
+      <img ref={sampleImageRef} src={`${import.meta.env.BASE_URL}examples/thumbs-up.jpg`} alt="" className="sample-preload" aria-hidden="true" />
 
       {showSettings && <PracticeSettings preferences={preferences} cameraBusy={isCameraBusy} onChange={updatePreferences} onClose={() => setShowSettings(false)} />}
       {showCameraInfo && <Modal title="开启摄像头前，请确认" onClose={() => setShowCameraInfo(false)}><div className="modal-feature-icon"><Camera size={29} /></div><p className="modal-description">接下来浏览器会请求摄像头权限。只有你允许后，实时练习才会开始。</p><div className="camera-privacy-list"><div><ShieldCheck size={20} /><p><strong>仅在本机实时分析</strong><span>画面不会上传，也不会发送给任何 AI 服务。</span></p></div><div><CameraOff size={20} /><p><strong>不拍照，不录像</strong><span>不会把摄像头画面保存到学习记录。</span></p></div><div><Square size={18} /><p><strong>随时可以停止</strong><span>点击停止或离开练习页，立即关闭摄像头。</span></p></div></div><p className="camera-modal-tip"><Lightbulb size={16} />{difficulty.description}。请选择光线充足、背景简单的位置。</p><div className="modal-actions"><button className="button button-secondary" onClick={() => setShowCameraInfo(false)}>暂不使用</button><button className="button button-primary" onClick={confirmCamera}><Camera size={17} />同意并开启摄像头</button></div></Modal>}

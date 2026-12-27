@@ -741,3 +741,42 @@ button, a { touch-action: manipulation; }
 @supports (min-height: 100dvh) {
   .app-shell { min-height: 100dvh; }
 }
+
+/* Optional retrieval practice: keep the answer hidden until the learner asks. */
+.step-recall-toggle { margin-top: 14px; min-height: 40px; }
+.step-recall-panel { margin-top: 18px; padding: 22px; border-radius: 14px; background: rgba(255,255,255,.72); }
+.step-recall-panel h3 { margin: 8px 0 12px; font-size: 20px; line-height: 1.5; color: var(--primary); }
+.step-recall-panel p { margin: 8px 0 16px; color: var(--text); font-size: 13px; line-height: 1.85; }
+.step-recall-panel .step-recall-progress { font-size: 11px; font-weight: 600; color: var(--primary); }
+.step-recall-panel .step-recall-note { font-size: 11px; }
+.step-recall-ratings { display: flex; gap: 10px; flex-wrap: wrap; }
+.step-recall-ratings .button { flex: 1 1 120px; min-height: 44px; }
+.step-recall-panel h3:focus-visible { outline: 3px solid var(--primary); outline-offset: 4px; }
+@media (max-width: 640px) {
+  .step-recall-panel { padding: 16px; }
+  .step-recall-panel h3 { font-size: 18px; }
+}
+
+/* Optional, varied recall cues do not reveal the hand-shape answer. */
+.review-recall-prompt .review-cue-context { display: grid; gap: 5px; padding: 12px; border-radius: 9px; background: rgba(255,255,255,.72); color: var(--text); font-size: 12px; }
+.review-cue-context strong { color: var(--primary); font-size: 11px; }
+.review-cue-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.review-cue-controls .button, .review-cue-controls .text-button { min-height: 44px; }
+
+/* Source transparency is part of instruction, not a certification badge. */
+.lesson-trust { margin-top: 22px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); }
+.lesson-trust h3 { display: flex; align-items: center; gap: 8px; color: var(--primary); font-size: 14px; }
+.lesson-trust dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.lesson-trust dl > div { min-width: 0; padding: 12px; border-radius: 8px; background: var(--background); }
+.lesson-trust dt { margin-bottom: 5px; color: var(--primary); font-size: 11px; font-weight: 600; }
+.lesson-trust dd { margin: 0; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.lesson-trust dd a { text-decoration: underline; text-underline-offset: 3px; color: var(--primary); }
+.lesson-trust dd small { display: block; margin-top: 5px; font-size: 11px; }
+.lesson-trust > p { font-size: 12px; line-height: 1.8; }
+@media (max-width: 640px) {
+  .lesson-trust { padding: 16px; }
+  .lesson-trust dl { grid-template-columns: 1fr; gap: 8px; }
+}
+
+.practice-no-ai { padding: 12px 18px; border-top: 1px solid var(--line); }
+.practice-no-ai a { min-height: 44px; line-height: 1.5; }

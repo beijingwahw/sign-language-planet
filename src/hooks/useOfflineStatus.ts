@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { OFFLINE_CACHE_NAME, registerOfflineWorker } from '../lib/offline'
+import { hasOfflineCache, registerOfflineWorker } from '../lib/offline'
 
 export type OfflineStatus = 'installing' | 'ready' | 'unavailable' | 'unsupported'
 
@@ -27,22 +27,29 @@ export function useOfflineStatus() {
 
   useEffect(() => {
     let active = true
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    let generation = 0
+    const refresh = () => {
+      const current = ++generation
+      const isCurrent = () => active && generation === current
       void registerOfflineWorker().then(async (registered) => {
         if (!registered) {
-          if (active) setStatus('unavailable')
+          if (isCurrent()) setStatus('unavailable')
           return
         }
-        if (!active) return
-        await import('../pages/PracticePage')
-        const hasCache = await caches.has(OFFLINE_CACHE_NAME)
-        if (active) setStatus(hasCache ? 'ready' : 'unavailable')
+        if (!isCurrent()) return
+        const hasCache = await hasOfflineCache()
+        if (isCurrent()) setStatus(hasCache ? 'ready' : 'unavailable')
       }).catch(() => {
-        if (active) setStatus('unavailable')
+        if (isCurrent()) setStatus('unavailable')
       })
+    }
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      refresh()
+      navigator.serviceWorker.addEventListener('controllerchange', refresh)
     }
     return () => {
       active = false
+      if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('controllerchange', refresh)
     }
   }, [])
 

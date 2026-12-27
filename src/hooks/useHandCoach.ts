@@ -48,7 +48,7 @@ function modelError(error: unknown): Error {
 }
 
 async function createLandmarker(): Promise<HandLandmarker> {
-  const fileset = await FilesetResolver.forVisionTasks('/ai/wasm')
+  const fileset = await FilesetResolver.forVisionTasks(`${import.meta.env.BASE_URL}ai/wasm`)
   const options = {
     numHands: 1,
     minHandDetectionConfidence: 0.5,
@@ -59,12 +59,12 @@ async function createLandmarker(): Promise<HandLandmarker> {
   try {
     return await HandLandmarker.createFromOptions(fileset, {
       ...options,
-      baseOptions: { modelAssetPath: '/ai/hand_landmarker.task', delegate: 'GPU' },
+      baseOptions: { modelAssetPath: `${import.meta.env.BASE_URL}ai/hand_landmarker.task`, delegate: 'GPU' },
     })
   } catch {
     return HandLandmarker.createFromOptions(fileset, {
       ...options,
-      baseOptions: { modelAssetPath: '/ai/hand_landmarker.task', delegate: 'CPU' },
+      baseOptions: { modelAssetPath: `${import.meta.env.BASE_URL}ai/hand_landmarker.task`, delegate: 'CPU' },
     })
   }
 }

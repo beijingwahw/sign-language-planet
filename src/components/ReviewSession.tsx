@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useAccessibility } from '../context/accessibility-context'
 import type { Lesson } from '../data/lessons'
 import type { ReviewEntry, ReviewResult } from '../lib/review'
+import { getReviewCue } from '../lib/reviewCue'
 import HandIllustration from './HandIllustration'
 import Modal from './Modal'
 
@@ -19,6 +20,8 @@ export default function ReviewSession({ lesson, entry, early, onClose, onOutcome
   const { allowsAnimation } = useAccessibility()
   const [showAnswer, setShowAnswer] = useState(false)
   const [step, setStep] = useState(0)
+  const [cueIndex, setCueIndex] = useState(() => getReviewCue(lesson.id, entry.reviewCount).index)
+  const cue = getReviewCue(lesson.id, cueIndex)
 
   return (
     <Modal title={`复习 · ${lesson.title}`} onClose={onClose} className="review-session-modal">
@@ -33,8 +36,15 @@ export default function ReviewSession({ lesson, entry, early, onClose, onOutcome
         <section aria-label="回忆并试做">
           <div className={`review-recall-prompt theme-${lesson.theme}`}>
             <span className="review-recall-icon"><BookOpenCheck size={25} /></span>
-            <h3>“{lesson.title}”怎么做？</h3>
-            <p>先不看答案，在脑中回忆动作，再自然地试做一次。想不起来也没关系。</p>
+            <div className="review-cue-content" aria-live="polite">
+              {cue.context && <p className="review-cue-context"><strong>想象这个情境</strong><span>{cue.context}</span></p>}
+              <h3>“{lesson.title}”怎么做？</h3>
+              <p>先不看答案，在脑中回忆动作，再自然地试做一次。想不起来也没关系。</p>
+            </div>
+            {cue.total > 1 && <div className="review-cue-controls" role="group" aria-label="选择回忆提示">
+              <button type="button" className="button button-secondary" onClick={() => setCueIndex((index) => getReviewCue(lesson.id, index + 1).index)}>换个提示</button>
+              <button type="button" className="text-button" aria-pressed={cue.context === null} onClick={() => setCueIndex(0)}>直接回忆</button>
+            </div>}
             <ul>
               <li>手放在什么位置？</li>
               <li>哪些手指伸展，哪些手指弯曲？</li>

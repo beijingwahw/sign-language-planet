@@ -7,6 +7,7 @@ import type { ProgressState } from '../lib/storage'
 import { reduceLearning } from '../lib/learningEngine'
 import type { LearningEvent } from '../lib/learningEngine'
 import { useToday } from './useToday'
+import { summarizePracticeEvidence } from '../lib/practiceEvidence'
 
 function dateOffset(days: number, from: Date): Date {
   const date = new Date(from)
@@ -55,9 +56,9 @@ export function useLearningProgress() {
     while (activeDays.has(localDay(dateOffset(startOffset - streak, today)))) streak += 1
     const monday = new Date(today); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
     const weekCount = progress.activityDates.filter((date) => new Date(`${date}T12:00:00`) >= monday).length
-    const todayPracticeCount = progress.practices.filter((record) => localDay(new Date(record.completedAt)) === todayKey).length
+    const practiceEvidence = summarizePracticeEvidence(progress.practices, todayKey)
     const reviewValues = Object.values(progress.reviews)
-    return { streak, weekCount, bestScore: progress.practices.reduce((best, record) => Math.max(best, record.score), 0), todayLesson: Object.values(progress.completedAt).some((date) => localDay(new Date(date)) === todayKey), todayPractice: todayPracticeCount > 0, dueReviews: reviewValues.filter((entry) => isReviewDue(entry, today)).length, reviewCount: reviewValues.reduce((total, entry) => total + entry.reviewCount, 0) }
+    return { streak, weekCount, ...practiceEvidence, todayLesson: Object.values(progress.completedAt).some((date) => localDay(new Date(date)) === todayKey), dueReviews: reviewValues.filter((entry) => isReviewDue(entry, today)).length, reviewCount: reviewValues.reduce((total, entry) => total + entry.reviewCount, 0) }
   }, [progress, today])
   return { progress, stats, completeLesson, toggleFavorite, setLastLesson, recordPractice, submitQuiz, markReview, saveLessonNote, replaceProgress, setWeeklyGoal, resetProgress }
 }

@@ -36,6 +36,10 @@ npm run check
 
 React、TypeScript、Vite、React Router、MediaPipe Tasks Vision 和 lucide-react。应用没有账号系统或后端服务，学习数据默认只存在浏览器本地存储中。
 
+## 研究与验收
+
+参见 [研究依据与发布验收](docs/research-and-evidence.md)，区分设计依据、可复现测试以及真实浏览器、手语社群和学习效果证据。
+
 ## 贡献
 
 新增课程时请同时提供清晰的学习限制说明和可信来源，避免把地区性表达写成普遍规则。任何会上传摄像头画面、引入远程分析或扩大数据收集范围的改动，都需要先更新隐私说明并获得维护者审核。

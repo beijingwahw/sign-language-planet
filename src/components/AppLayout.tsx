@@ -239,7 +239,7 @@ export default function AppLayout() {
       {dialog === 'profile' && (
         <Modal title="我的学习空间" onClose={() => setDialog(null)}>
           <div className="profile-modal-heading"><span className="avatar avatar-large">学</span><div><h3>自由学习者</h3><p>无需注册，轻松开始</p></div></div>
-          <div className="profile-stats"><div><strong>{progress.completed.length}</strong><span>完成课程</span></div><div><strong>{progress.practices.length}</strong><span>AI 练习</span></div><div><strong>{stats.streak}</strong><span>连续学习天</span></div></div>
+          <div className="profile-stats"><div><strong>{progress.completed.length}</strong><span>完成课程</span></div><div><strong>{stats.cameraCount}</strong><span>摄像头练习</span></div><div><strong>{stats.streak}</strong><span>连续学习天</span></div></div>
           <button className="button button-primary button-full" onClick={() => { setDialog(null); navigate('/progress') }}>查看学习记录<ChevronRight size={17} /></button>
         </Modal>
       )}

@@ -26,6 +26,8 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import HandIllustration from '../components/HandIllustration'
 import LessonNotes from '../components/LessonNotes'
 import LessonQuiz from '../components/LessonQuiz'
+import LessonTrust from '../components/LessonTrust'
+import StepRecall from '../components/StepRecall'
 import { useAccessibility } from '../context/accessibility-context'
 import { useLearning } from '../context/learning-context'
 import { getLesson, LESSONS } from '../data/lessons'
@@ -38,6 +40,7 @@ export default function LessonDetail() {
   const [step, setStep] = useState(0)
   const [playing, setPlaying] = useState(true)
   const [autoPlaying, setAutoPlaying] = useState(false)
+  const [recallActive, setRecallActive] = useState(false)
   const [shareNotice, setShareNotice] = useState<string | null>(null)
   const hasMotion = lesson?.motion !== undefined
   const stepCount = lesson?.steps.length ?? 0
@@ -58,7 +61,7 @@ export default function LessonDetail() {
   useEffect(() => {
     if (!lesson) return
     function handleKeyDown(event: globalThis.KeyboardEvent) {
-      if (document.querySelector('dialog[open]')) return
+      if (recallActive || document.querySelector('dialog[open]')) return
       const target = event.target as HTMLElement | null
       if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
       if (event.key === 'ArrowRight') {
@@ -76,7 +79,7 @@ export default function LessonDetail() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [lesson, allowsAnimation, hasMotion, stepCount])
+  }, [lesson, allowsAnimation, hasMotion, stepCount, recallActive])
 
   if (!lesson) return <Navigate to="/lessons" replace />
 
@@ -139,7 +142,9 @@ export default function LessonDetail() {
 
       <div className="lesson-detail-grid">
         <section className={`lesson-demo theme-${lesson.theme}`}>
-          <div className="demo-topline"><span className="demo-badge"><Play size={13} fill="currentColor" />动作示范</span><span>手形示意图</span></div>
+          <div className="demo-topline"><span className="demo-badge"><Play size={13} fill="currentColor" />{recallActive ? '分步回忆' : '动作示范'}</span><span>{recallActive ? '自愿练习 · 不计分' : '手形示意图'}</span></div>
+          <button type="button" className="button button-secondary step-recall-toggle" aria-expanded={recallActive} onClick={() => { setAutoPlaying(false); setRecallActive((active) => !active) }}>{recallActive ? '返回动作示范' : '试试分步回忆'}</button>
+          {recallActive ? <StepRecall key={lesson.id} lesson={lesson} /> : <>
           <div className="demo-stage">
             <span className="demo-decoration demo-decoration-left">{lesson.category}</span>
             <HandIllustration shape={lesson.shape} playing={playing && hasMotion && allowsAnimation} showMotion={hasMotion} motion={lesson.motion} />
@@ -166,6 +171,7 @@ export default function LessonDetail() {
             {step < lesson.steps.length - 1 ? <button className="text-button" onClick={nextStep}>下一步<ChevronRight size={17} /></button> : <button className="text-button" onClick={() => selectStep(0)}><RotateCcw size={16} />再看一遍</button>}
           </div>
           <div className="keyboard-hint"><Keyboard size={14} /><span>← → 切换步骤{hasMotion && allowsAnimation ? ' · 空格播放/暂停' : ''}</span></div>
+          </>}
         </section>
 
         <aside className="lesson-info-panel">
@@ -182,6 +188,8 @@ export default function LessonDetail() {
           <p className="lesson-privacy-note"><ShieldCheck size={14} />AI 练习时，影像仅在本地处理</p>
         </aside>
       </div>
+
+      <LessonTrust lesson={lesson} />
 
       <div className="lesson-context-grid">
         <section className="lesson-context-card card">
@@ -201,7 +209,6 @@ export default function LessonDetail() {
         {nextLesson ? <Link to={`/lesson/${nextLesson.id}`} className="next-lesson"><span><small>下一课</small><strong>{nextLesson.title}</strong></span><ChevronRight size={18} /></Link> : <Link to="/lessons" className="next-lesson"><span><small>已完成全部课程浏览</small><strong>返回课程列表</strong></span><ChevronRight size={18} /></Link>}
       </div>
       <p className="lesson-disclaimer">动作图解用于入门学习。手语可能因地区和社群而异，且完整手语还包括表情、口形与身体姿态。</p>
-      {lesson.reference && <p className="lesson-reference">资料参考：<a href={lesson.reference.url} target="_blank" rel="noreferrer">{lesson.reference.label}</a></p>}
     </div>
   )
 }

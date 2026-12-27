@@ -104,8 +104,8 @@ export default function ProgressPage() {
       <PageHeading eyebrow="学习记录 · 看见自己的成长" title="每一步，都值得被看见" description="不必和别人比较，按照自己的节奏，一点点进步。" action={<div className="progress-heading-actions"><Link to="/review" className="button button-primary"><CalendarCheck size={16} />复习计划{stats.dueReviews > 0 && <span className="review-link-count">{stats.dueReviews}</span>}</Link><span className="local-data-badge"><LockKeyhole size={16} />仅保存在本机</span></div>} />
       <div className="stats-grid">
         <div className="stat-card"><span className="icon-tile icon-tile-mint"><CheckCircle2 size={23} /></span><div><strong>{progress.completed.length}<small> / {LESSONS.length}</small></strong><p>已完成课程</p></div><span className="stat-decoration">学习</span></div>
-        <div className="stat-card"><span className="icon-tile icon-tile-peach"><Hand size={23} /></span><div><strong>{progress.practices.length}<small> 次</small></strong><p>完成 AI 练习</p></div><span className="stat-decoration">练习</span></div>
-        <div className="stat-card"><span className="icon-tile icon-tile-lavender"><Award size={23} /></span><div><strong>{stats.bestScore || '—'}<small>{stats.bestScore ? ' 分' : ''}</small></strong><p>最佳手形匹配</p></div><span className="stat-decoration">突破</span></div>
+        <div className="stat-card"><span className="icon-tile icon-tile-peach"><Hand size={23} /></span><div><strong>{stats.cameraCount}<small> 次</small></strong><p>摄像头练习</p></div><span className="stat-decoration">练习</span></div>
+        <div className="stat-card"><span className="icon-tile icon-tile-lavender"><Award size={23} /></span><div><strong>{stats.bestScore || '—'}<small>{stats.bestScore ? ' 分' : ''}</small></strong><p>最佳摄像头匹配</p></div><span className="stat-decoration">突破</span></div>
         <div className="stat-card"><span className="icon-tile icon-tile-sunny"><Flame size={23} /></span><div><strong>{stats.streak}<small> 天</small></strong><p>连续学习</p></div><span className="stat-decoration">坚持</span></div>
       </div>
 
@@ -134,7 +134,7 @@ export default function ProgressPage() {
 
       <div className="records-grid">
         <section className="card practice-history-card">
-          <div className="section-header"><div><h2>练习记录</h2><p>摄像头、照片与示例，按需要查看</p></div><div className="practice-history-actions"><button className="text-button" title={filteredPractices.length === 0 ? '当前筛选没有可导出的记录' : '按当前筛选导出全部记录'} disabled={filteredPractices.length === 0} onClick={exportPracticeCsv}><Download size={15} />导出 CSV</button><Link to="/practice" className="text-link">再练一次<ChevronRight size={16} /></Link></div></div>
+          <div className="section-header"><div><h2>练习记录</h2><p>摄像头、静态照片与历史示例，按需要查看</p></div><div className="practice-history-actions"><button className="text-button" title={filteredPractices.length === 0 ? '当前筛选没有可导出的记录' : '按当前筛选导出全部记录'} disabled={filteredPractices.length === 0} onClick={exportPracticeCsv}><Download size={15} />导出 CSV</button><Link to="/practice" className="text-link">再练一次<ChevronRight size={16} /></Link></div></div>
           {progress.practices.length === 0 ? (
             <EmptyState title="还没有练习记录" description="去 AI 练习室完成一次手形练习，真实结果会记录在这里。" action={<Link to="/practice" className="button button-primary">开始练习<ArrowRight size={16} /></Link>} />
           ) : (
