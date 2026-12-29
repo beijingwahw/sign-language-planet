@@ -8,13 +8,13 @@ export type LearningEvent =
   | { type: 'completeLesson'; lessonId: string; completedAt: string; activityDay: string }
   | { type: 'toggleFavorite'; lessonId: string }
   | { type: 'setLastLesson'; lessonId: string }
-  | { type: 'recordPractice'; record: PracticeRecord; activityDay: string }
+  | { type: 'recordPractice'; record: PracticeRecord; activityDay: string; completeLesson?: boolean }
   | { type: 'submitQuiz'; lessonId: string; answer: number; answeredAt: string; activityDay: string }
   | { type: 'markReview'; lessonId: string; outcome: ReviewResult; reviewedAt: string; activityDay: string; allowEarly: boolean }
-  | { type: 'saveNote'; lessonId: string; text: string; updatedAt: string }
+  | { type: 'saveNote'; lessonId: string; text: string; updatedAt: string; expectedUpdatedAt?: string | null }
   | { type: 'setWeeklyGoal'; weeklyGoal: number }
-  | { type: 'replace'; progress: ProgressState }
-  | { type: 'reset' }
+  | { type: 'replace'; progress: ProgressState; expectedSnapshot?: string }
+  | { type: 'reset'; expectedSnapshot?: string }
 
 export function reduceLearning(current: ProgressState, event: LearningEvent): ProgressState {
   switch (event.type) {
@@ -43,14 +43,19 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
     case 'setLastLesson':
       if (!getLesson(event.lessonId)) return current
       return current.lastLessonId === event.lessonId ? current : { ...current, lastLessonId: event.lessonId }
-    case 'recordPractice':
+    case 'recordPractice': {
       if (!getLesson(event.record.lessonId) || event.record.source === 'sample' || !Number.isFinite(event.record.score)) return current
-      return {
+      const next = {
         ...current,
         practices: [{ ...event.record, score: Math.max(0, Math.min(100, event.record.score)) }, ...current.practices].slice(0, 100),
         activityDates: [...current.activityDates, event.activityDay],
         lastLessonId: event.record.lessonId,
       }
+      // One qualified camera attempt writes both practice and course completion atomically.
+      return event.completeLesson && event.record.source === 'camera'
+        ? reduceLearning(next, { type:'completeLesson',lessonId:event.record.lessonId,completedAt:event.record.completedAt,activityDay:event.activityDay })
+        : next
+    }
     case 'submitQuiz': {
       const lesson = getLesson(event.lessonId)
       if (!lesson || !Number.isInteger(event.answer) || event.answer < 0 || event.answer >= lesson.quiz.options.length) return current
@@ -104,4 +109,17 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
     case 'reset':
       return defaultProgress()
   }
+}
+
+// Persist outside React state updaters. A failed explicit save, restore or
+// reset must leave both the visible snapshot and the prior durable data intact.
+export function commitLearningEvent(
+  current: ProgressState,
+  event: LearningEvent,
+  persist: (progress: ProgressState) => boolean,
+): { progress: ProgressState; persisted: boolean } {
+  const next = reduceLearning(current, event)
+  const persisted = persist(next)
+  const requiresPersistence = event.type === 'saveNote' || event.type === 'replace' || event.type === 'reset'
+  return { progress: !persisted && requiresPersistence ? current : next, persisted }
 }

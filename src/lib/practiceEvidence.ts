@@ -1,4 +1,5 @@
-import type { CoachFeedback } from '../types/coach.ts'
+import type { AttributedCoachFeedback, CoachFeedback, PracticeAttempt } from '../types/coach.ts'
+import { classifyCoachFeedback } from './coachEvidence.ts'
 import { localDay } from './storage.ts'
 import type { PracticeRecord } from './storage.ts'
 
@@ -28,4 +29,17 @@ export function settlePhotoRead(requestId: number, currentRequestId: number, rel
   release()
   cleanup?.()
   return true
+}
+
+export function eligibleAttemptRecord(
+  feedback: AttributedCoachFeedback | null,
+  active: PracticeAttempt | null,
+  displayedLesson: string,
+  recorded: PracticeAttempt | null,
+): { attempt: PracticeAttempt; source: 'camera' | 'photo'; score: number } | null {
+  if (!feedback || !active || feedback.attempt !== active || active === recorded || active.lessonId !== displayedLesson) return null
+  if ((active.kind === 'camera') !== (feedback.source === 'camera') || !classifyCoachFeedback(feedback).eligibleMatch) return null
+  const source = practiceRecordSource(feedback, active.kind === 'photo' ? 'photo' : 'official')
+  if (!source || feedback.score === null) return null
+  return { attempt: active, source, score: feedback.score }
 }

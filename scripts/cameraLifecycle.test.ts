@@ -49,3 +49,8 @@ test('camera lifecycle stops every media track during cleanup', () => {
   })
   assert.equal(stopped, 2)
 })
+
+test('a missing video track is not observable camera evidence', () => {
+  const session = beginCameraSession(createCameraLifecycle())
+  assert.equal(canProcessVideoFrame(session.state, session.generation, { visibility:'visible', readyState:2, videoWidth:640,videoHeight:480 }), false)
+})

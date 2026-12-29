@@ -1,25 +1,35 @@
 const DRAFT_PREFIX = 'sign-language-planet.note-draft.v1.'
 
-interface NoteDraft {
+export interface NoteDraft {
   text: string
   baseUpdatedAt: string | null
 }
 
-export function readNoteDraft(lessonId: string, baseUpdatedAt?: string): string | null {
+export function readRecoverableNoteDraft(lessonId: string): NoteDraft | null {
   try {
     const raw = localStorage.getItem(`${DRAFT_PREFIX}${lessonId}`)
     if (raw === null) return null
     const draft = JSON.parse(raw) as Partial<NoteDraft>
     if (typeof draft.text !== 'string' || draft.text.length > 1000
-      || draft.baseUpdatedAt !== (baseUpdatedAt ?? null)) return null
-    return draft.text
+      || (draft.baseUpdatedAt !== null && typeof draft.baseUpdatedAt !== 'string')) return null
+    return {text:draft.text, baseUpdatedAt:draft.baseUpdatedAt}
   } catch {
     return null
   }
 }
 
-export function writeNoteDraft(lessonId: string, text: string, baseUpdatedAt?: string): boolean {
+export function readNoteDraft(lessonId: string, baseUpdatedAt?: string): string | null {
+  const draft=readRecoverableNoteDraft(lessonId)
+  return draft?.baseUpdatedAt === (baseUpdatedAt ?? null) ? draft.text : null
+}
+
+function sameDraft(a:NoteDraft | null,b:NoteDraft | null):boolean {
+  return a===null || b===null ? a===b : a.text===b.text && a.baseUpdatedAt===b.baseUpdatedAt
+}
+
+export function writeNoteDraft(lessonId: string, text: string, baseUpdatedAt?: string, expected?: NoteDraft | null): boolean {
   try {
+    if (expected !== undefined && !sameDraft(readRecoverableNoteDraft(lessonId),expected)) return false
     const draft: NoteDraft = { text: text.slice(0, 1000), baseUpdatedAt: baseUpdatedAt ?? null }
     localStorage.setItem(`${DRAFT_PREFIX}${lessonId}`, JSON.stringify(draft))
     return true
@@ -28,11 +38,13 @@ export function writeNoteDraft(lessonId: string, text: string, baseUpdatedAt?: s
   }
 }
 
-export function removeNoteDraft(lessonId: string): void {
+export function removeNoteDraft(lessonId: string, expected?: NoteDraft | null): boolean {
   try {
+    if (expected !== undefined && !sameDraft(readRecoverableNoteDraft(lessonId),expected)) return false
     localStorage.removeItem(`${DRAFT_PREFIX}${lessonId}`)
+    return true
   } catch {
-    return
+    return false
   }
 }
 

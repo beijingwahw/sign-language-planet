@@ -2,14 +2,16 @@ import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { evaluateHandShape } from '../lib/handAnalysis'
+import { inspectHandObservation, insufficientObservationFeedback } from '../lib/coachEvidence'
 import { MOTION_TEXT } from '../lib/motion'
 import { createCoachSession } from '../lib/coachSession'
 import type { CoachSessionState } from '../lib/coachSession'
-import { processCoachFrame } from '../lib/coachPipeline'
-import { beginCameraSession, canProcessVideoFrame, cancelCameraSession, createCameraLifecycle, isCameraCallbackCurrent, stopMediaTracks } from '../lib/cameraLifecycle'
+import { hasCoachObservationGap, interruptCoachEvidence, processCoachFrame } from '../lib/coachPipeline'
+import { advanceFrameEpoch, beginCameraSession, canProcessVideoFrame, cancelCameraSession, createCameraLifecycle, isCameraCallbackCurrent, stopMediaTracks } from '../lib/cameraLifecycle'
 import type {
+  AttributedCoachFeedback,
+  PracticeAttempt,
   CameraStatus,
-  CoachFeedback,
   CoachTarget,
   HandPoint,
   ModelStatus,
@@ -20,15 +22,16 @@ interface HandCoach {
   cameraStatus: CameraStatus
   modelStatus: ModelStatus
   error: string | null
-  feedback: CoachFeedback | null
+  feedback: AttributedCoachFeedback | null
   isSampleLoading: boolean
-  startCamera(target: CoachTarget): Promise<void>
+  startCamera(target: CoachTarget, attempt: PracticeAttempt): Promise<void>
   stopCamera(): void
-  analyzeSample(image: HTMLImageElement, target: CoachTarget): Promise<void>
-  resetFeedback(): void
+  analyzeSample(image: HTMLImageElement, target: CoachTarget, attempt: PracticeAttempt): Promise<void>
+  resetFeedback(attempt: PracticeAttempt): void
 }
 
 const FRAME_INTERVAL = 110
+const MAX_OBSERVATION_GAP = FRAME_INTERVAL * 3
 const REQUIRED_STABLE_FRAMES = 14
 const MIN_STABLE_DURATION = 1300
 
@@ -129,36 +132,6 @@ function cameraFailure(error: unknown): { status: CameraStatus; message: string 
   return { status: 'error', message: `摄像头启动失败，请重试（${errorReason(error)}）` }
 }
 
-function adjustmentTitle(feedback: CoachFeedback['evaluation']): string {
-  if (feedback?.framing === 'far') return '手离镜头有点远'
-  if (feedback?.framing === 'edge') return '手部超出画面'
-  return '再调整一下手形'
-}
-
-function noHandFeedback(
-  source: CoachFeedback['source'],
-  width: number,
-  height: number,
-  motionComplete = false,
-): CoachFeedback {
-  return {
-    source,
-    status: 'no-hand',
-    title: source === 'sample' ? '图片中没有检测到手' : '没有检测到手',
-    detail: source === 'sample'
-      ? '图片中未检测到清晰手部，请选择其他图片或使用摄像头练习'
-      : '请将一只手放入画面，并保持光线充足',
-    score: null,
-    progress: 0,
-    matched: false,
-    motionComplete,
-    landmarks: [],
-    width,
-    height,
-    evaluation: null,
-  }
-}
-
 export function useHandCoach(): HandCoach {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -166,6 +139,7 @@ export function useHandCoach(): HandCoach {
   const abortRef = useRef<AbortController | null>(null)
   const lifecycleRef = useRef(createCameraLifecycle())
   const mountedRef = useRef(true)
+  const attemptRef = useRef<PracticeAttempt | null>(null)
   const lastFrameAtRef = useRef(0)
   const sessionRef = useRef<(CoachSessionState & {
     waveHistory: { x: number; y: number; time: number }[]
@@ -174,7 +148,7 @@ export function useHandCoach(): HandCoach {
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
   const [modelStatus, setModelStatus] = useState<ModelStatus>('idle')
   const [error, setError] = useState<string | null>(null)
-  const [feedback, setFeedback] = useState<CoachFeedback | null>(null)
+  const [feedback, setFeedback] = useState<AttributedCoachFeedback | null>(null)
   const [isSampleLoading, setIsSampleLoading] = useState(false)
 
   const clearCameraResources = useCallback(() => {
@@ -192,6 +166,7 @@ export function useHandCoach(): HandCoach {
   }, [])
 
   const stopCamera = useCallback(() => {
+    attemptRef.current = null
     lifecycleRef.current = cancelCameraSession(lifecycleRef.current)
     clearCameraResources()
     sessionRef.current = null
@@ -227,7 +202,8 @@ export function useHandCoach(): HandCoach {
     }
   }, [])
 
-  const startCamera = useCallback(async (target: CoachTarget) => {
+  const startCamera = useCallback(async (target: CoachTarget, attempt: PracticeAttempt) => {
+    attemptRef.current = attempt
     const session = beginCameraSession(lifecycleRef.current)
     lifecycleRef.current = session.state
     const generation = session.generation
@@ -297,6 +273,37 @@ export function useHandCoach(): HandCoach {
       const landmarker = await ensureModel()
       if (!isCurrent()) return
 
+      let previousObservationAt: number | null = null
+      let previousMediaTime: number | null = null
+      let interrupted = false
+      const interrupt = () => {
+        if (!isCurrent()) return
+        const current = sessionRef.current
+        if (!current || current.success || interrupted) return
+        interrupted = true
+        previousObservationAt = null
+        lifecycleRef.current = advanceFrameEpoch(lifecycleRef.current).state
+        Object.assign(current, interruptCoachEvidence(current))
+        setFeedback(null)
+        setError('画面观察暂时中断，恢复后将重新开始本次保持与动作检测')
+      }
+      const endSource = () => {
+        if (!isCurrent()) return
+        lifecycleRef.current = cancelCameraSession(lifecycleRef.current)
+        clearCameraResources()
+        sessionRef.current = null
+        setCameraStatus('error')
+        setFeedback(null)
+        setError('摄像头已断开，请重新连接或使用课程示范')
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') interrupt()
+      }, { signal: controller.signal })
+      const ownedTrack = stream.getVideoTracks()[0]
+      video.addEventListener('waiting', interrupt, { signal: controller.signal })
+      ownedTrack?.addEventListener('mute', interrupt, { signal: controller.signal })
+      ownedTrack?.addEventListener('ended', endSource, { signal: controller.signal })
+
       const tick = (frameTime: number) => {
         rafRef.current = null
         if (!isCurrent()) return
@@ -307,13 +314,29 @@ export function useHandCoach(): HandCoach {
         if (!session || session.target !== target) return
         const visibility = typeof document === 'undefined' ? 'visible' : document.visibilityState
         const videoTrack = stream.getVideoTracks()[0]
-        if (session.success || !canProcessVideoFrame(lifecycleRef.current, generation, {
+        if (!videoTrack || videoTrack.readyState === 'ended') {
+          endSource()
+          return
+        }
+        if (session.success) { schedule(); return }
+        if (!canProcessVideoFrame(lifecycleRef.current, generation, {
           visibility,
           readyState: video.readyState,
           videoWidth: video.videoWidth,
           videoHeight: video.videoHeight,
           track: videoTrack,
         })) {
+          interrupt()
+          schedule()
+          return
+        }
+        const mediaTime = video.currentTime
+        const unchangedMedia = mediaTime === previousMediaTime
+        if (hasCoachObservationGap(previousObservationAt, frameTime, MAX_OBSERVATION_GAP)
+          || (previousMediaTime !== null && mediaTime < previousMediaTime)) {
+          interrupt()
+        }
+        if (!Number.isFinite(mediaTime) || unchangedMedia) {
           schedule()
           return
         }
@@ -322,6 +345,9 @@ export function useHandCoach(): HandCoach {
           return
         }
         lastFrameAtRef.current = frameTime
+        previousObservationAt = frameTime
+        previousMediaTime = mediaTime
+        interrupted = false
 
         let detected: HandPoint[] = []
         try {
@@ -331,6 +357,7 @@ export function useHandCoach(): HandCoach {
             detected = firstHand.map((point) => ({ x: point.x, y: point.y, z: point.z }))
           }
         } catch {
+          interrupt()
           if (isCurrent()) setError('视频手形分析暂时失败，正在重试')
           schedule()
           return
@@ -356,7 +383,8 @@ export function useHandCoach(): HandCoach {
           requiredDuration,
         })
         Object.assign(session, frame.session)
-        setFeedback(frame.feedback)
+        const currentAttempt = attemptRef.current
+        if (currentAttempt) setFeedback({ ...frame.feedback, attempt: currentAttempt })
         schedule()
       }
 
@@ -373,7 +401,8 @@ export function useHandCoach(): HandCoach {
     }
   }, [clearCameraResources, ensureModel])
 
-  const analyzeSample = useCallback(async (image: HTMLImageElement, target: CoachTarget) => {
+  const analyzeSample = useCallback(async (image: HTMLImageElement, target: CoachTarget, attempt: PracticeAttempt) => {
+    attemptRef.current = attempt
     const session = beginCameraSession(lifecycleRef.current)
     lifecycleRef.current = session.state
     const generation = session.generation
@@ -398,19 +427,21 @@ export function useHandCoach(): HandCoach {
       setError(null)
       const width = image.naturalWidth
       const height = image.naturalHeight
-      const firstHand = result.landmarks[0]
-      if (firstHand?.length !== 21) {
-        setFeedback(noHandFeedback('sample', width, height, target.motion === undefined))
+      const landmarks = (result.landmarks[0] ?? []).map((point) => ({ x: point.x, y: point.y, z: point.z }))
+      const observation = inspectHandObservation(landmarks, width, height)
+      if (observation !== 'observable') {
+        setFeedback({ ...insufficientObservationFeedback('sample', observation, width, height, target.motion === undefined), attempt })
         return
       }
-      const landmarks = firstHand.map((point) => ({ x: point.x, y: point.y, z: point.z }))
       const evaluation = evaluateHandShape(landmarks, target)
       const minimumScore = target.minimumScore ?? 80
       const meetsTarget = evaluation.matched && evaluation.score >= minimumScore
       setFeedback({
+        attempt,
+        observation: 'observable',
         source: 'sample',
         status: meetsTarget ? 'success' : 'adjust',
-        title: meetsTarget ? '手形匹配' : evaluation.matched ? '接近目标，再精准一点' : adjustmentTitle(evaluation),
+        title: meetsTarget ? '手形匹配' : evaluation.matched ? '接近目标，再精准一点' : '试着调整手形',
         detail: meetsTarget
           ? target.motion
             ? `图片手形符合目标，${MOTION_TEXT[target.motion].action}动作请用摄像头完成`
@@ -438,7 +469,8 @@ export function useHandCoach(): HandCoach {
     }
   }, [clearCameraResources, ensureModel])
 
-  const resetFeedback = useCallback(() => {
+  const resetFeedback = useCallback((attempt: PracticeAttempt) => {
+    attemptRef.current = attempt
     setFeedback(null)
     const session = sessionRef.current
     if (session) {

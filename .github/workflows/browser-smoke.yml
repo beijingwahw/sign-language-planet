@@ -1,0 +1,37 @@
+name: Browser smoke (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build production artifact
+        run: |
+          npm ci
+          npm run build
+      - name: Install optional browser driver only
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          google-chrome --version
+          npm install --prefix "$RUNNER_TEMP/slp-browser" --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+      - name: Run loopback production smoke
+        env:
+          SLP_BROWSER_CHANNEL: chrome
+        run: |
+          NODE_PATH="$RUNNER_TEMP/slp-browser/node_modules" npm run smoke:browser

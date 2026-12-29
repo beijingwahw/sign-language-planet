@@ -34,7 +34,10 @@ export interface ShapeEvaluation {
   landmarks: HandPoint[]
 }
 
+export type HandObservation = 'missing' | 'invalid' | 'too-distant' | 'out-of-frame' | 'observable'
+
 export interface CoachFeedback {
+  observation: HandObservation
   source: 'camera' | 'sample'
   status: 'no-hand' | 'adjust' | 'hold' | 'motion' | 'success'
   title: string
@@ -58,3 +61,12 @@ export type CameraStatus =
   | 'error'
 
 export type ModelStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+// Identity belongs to the initiated attempt, not the currently visible route.
+export interface PracticeAttempt {
+  readonly lessonId: string
+  readonly id: number
+  readonly kind: 'camera' | 'official' | 'photo'
+}
+
+export type AttributedCoachFeedback = CoachFeedback & { attempt: PracticeAttempt }

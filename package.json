@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node scripts/validate-project.mjs && node --experimental-strip-types --test scripts/*.test.ts",
-    "check": "npm run lint && npm test && npm run build"
+    "check": "npm run lint && npm test && npm run build",
+    "smoke:browser": "node scripts/browserSmoke.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.1.1",

@@ -36,7 +36,7 @@ export interface ProgressState {
   weeklyGoal: number
 }
 
-const STORAGE_KEY = 'sign-language-planet.progress.v1'
+export const STORAGE_KEY = 'sign-language-planet.progress.v1'
 
 export function localDay(date = new Date()): string {
   const year = date.getFullYear()
@@ -186,21 +186,29 @@ export function normalizeProgress(input: unknown): ProgressState {
   }
 }
 
-export function loadProgress(): ProgressState {
-  const fallback = defaultProgress()
+export interface ProgressSnapshot {
+  raw: string | null
+  progress: ProgressState
+}
+
+export function readProgressSnapshot(): ProgressSnapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return fallback
-    return normalizeProgress(JSON.parse(raw))
+    return { raw, progress: raw === null ? defaultProgress() : normalizeProgress(JSON.parse(raw)) }
   } catch {
-    return fallback
+    return null
   }
 }
 
-export function saveProgress(progress: ProgressState): void {
+export function loadProgress(): ProgressState {
+  return readProgressSnapshot()?.progress ?? defaultProgress()
+}
+
+export function saveProgress(progress: ProgressState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress))
+    return true
   } catch {
-    return
+    return false
   }
 }

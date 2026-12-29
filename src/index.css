@@ -440,7 +440,7 @@ html[data-contrast='high'] .app-shell :where(.scenario-text, .mistakes-details l
 .review-stat-card strong small { margin-left: 4px; color: #a0ad92; font-size: 11px; font-weight: 400; }
 .review-stat-card p { margin-top: 6px; color: #a3ad98; font-size: 10px; line-height: 1.7; }
 .review-section { margin-top: 27px; }
-.review-section-count { padding: 4px 8px; border-radius: 6px; color: #8ea07e; background: #eaf1e2; font-size: 10px; }
+.review-section-count { padding: 4px 8px; border-radius: 6px; color: #425d47; background: #eaf1e2; font-size: 10px; }
 .review-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .review-lesson-card { display: flex; gap: 16px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--theme-bg); }
 .review-card-art { width: 88px; height: 104px; flex-shrink: 0; overflow: hidden; border-radius: 12px; background: rgba(255, 255, 255, .42); }
@@ -449,13 +449,13 @@ html[data-contrast='high'] .app-shell :where(.scenario-text, .mistakes-details l
 .review-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .review-card-heading p { color: #9ca88e; font-size: 9px; }
 .review-card-heading h3 { margin-top: 4px; color: #677f5c; font-size: 22px; }
-.review-due-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; color: #96a585; background: rgba(255, 255, 255, .45); font-size: 8px; white-space: nowrap; }
-.review-due-badge.is-due { color: #6e9362; background: #e5efdc; }
+.review-due-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; color: #425d47; background: rgba(255, 255, 255, .45); font-size: 11px; white-space: normal; flex-shrink: 0; }
+.review-due-badge.is-due { color: #425d47; background: #e5efdc; }
 .review-card-meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; color: #9ca98e; font-size: 9px; }
 .review-last-result { margin-top: 7px; color: #a2ad94; font-size: 9px; }
 .review-card-actions { display: flex; gap: 8px; margin-top: 14px; }
 .review-card-actions .button { min-height: 34px; flex: 1; padding: 0 10px; font-size: 10px; }
-.review-today-done { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; color: #779a67; background: rgba(236, 245, 225, .7); font-size: 10px; }
+.review-today-done { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; color: #425d47; background: rgba(236, 245, 225, .7); font-size: 11px; }
 .review-demo-link { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; color: #8a9e79; font-size: 9px; }
 .review-empty-state { display: flex; align-items: center; flex-direction: column; padding: 43px 24px; border: 1px solid var(--line); border-radius: 20px; background: #fff; text-align: center; }
 .review-empty-icon { display: flex; align-items: center; justify-content: center; width: 65px; height: 65px; margin-bottom: 20px; border-radius: 20px; color: #86a076; background: #eaf1e1; }
@@ -780,3 +780,15 @@ button, a { touch-action: manipulation; }
 
 .practice-no-ai { padding: 12px 18px; border-top: 1px solid var(--line); }
 .practice-no-ai a { min-height: 44px; line-height: 1.5; }
+
+.persistence-warning { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; margin-bottom: 18px; border: 1px solid var(--line); color: var(--text); }
+.persistence-warning p { flex: 1 1 240px; line-height: 1.65; }
+
+.review-card-recall-art { display: grid; place-items: center; color: #425d47; }
+.review-card-heading { flex-wrap: wrap; }
+.review-reveal-heading { font-size: 14px; margin-bottom: 12px; color: var(--primary); }
+.review-reveal-heading:focus-visible, .review-recall-prompt h3:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+
+.backup-risk { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); line-height: 1.6; }
+.backup-risk label { display: flex; align-items: center; gap: 9px; min-height: 44px; }
+.backup-risk input { width: 18px; height: 18px; flex-shrink: 0; }

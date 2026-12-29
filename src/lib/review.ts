@@ -39,7 +39,8 @@ export function isReviewedToday(lastReviewedAt: string | undefined, now: Date): 
 
 export function isReviewDue(entry: ReviewEntry, now: Date): boolean {
   return Number.isFinite(Date.parse(entry.dueDate))
-    && Date.parse(entry.dueDate) <= now.getTime()
+    && Number.isFinite(now.getTime())
+    && dateKey(new Date(entry.dueDate)) <= dateKey(now)
     && !isReviewedToday(entry.lastReviewedAt, now)
 }
 
@@ -49,6 +50,7 @@ export function applyReviewOutcome(
   now: Date,
   allowEarly = false,
 ): ReviewEntry | null {
+  if (!Number.isFinite(now.getTime()) || !Number.isFinite(Date.parse(entry.dueDate))) return null
   if (isReviewedToday(entry.lastReviewedAt, now)) return null
   if (!allowEarly && !isReviewDue(entry, now)) return null
   const level = (outcome === 'again' ? 0 : Math.min(4, entry.level + 1)) as ReviewLevel
@@ -67,7 +69,8 @@ export function formatDueDate(dueDate: string, now: Date): string {
   const today = new Date(now)
   today.setHours(0, 0, 0, 0)
   const difference = Math.round((due.getTime() - today.getTime()) / 86400000)
-  if (difference <= 0) return '今天'
+  if (difference < 0) return '已逾期'
+  if (difference === 0) return '今天'
   if (difference === 1) return '明天'
   if (difference <= 7) return `${difference}天后`
   return `${due.getMonth() + 1}月${due.getDate()}日`

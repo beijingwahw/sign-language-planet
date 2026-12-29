@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BookOpenCheck, Check, ChevronLeft, Lightbulb, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAccessibility } from '../context/accessibility-context'
@@ -12,16 +12,23 @@ interface ReviewSessionProps {
   lesson: Lesson
   entry: ReviewEntry
   early: boolean
+  submitting: boolean
   onClose: () => void
   onOutcome: (outcome: ReviewResult) => void
 }
 
-export default function ReviewSession({ lesson, entry, early, onClose, onOutcome }: ReviewSessionProps) {
+export default function ReviewSession({ lesson, entry, early, submitting, onClose, onOutcome }: ReviewSessionProps) {
   const { allowsAnimation } = useAccessibility()
   const [showAnswer, setShowAnswer] = useState(false)
   const [step, setStep] = useState(0)
   const [cueIndex, setCueIndex] = useState(() => getReviewCue(lesson.id, entry.reviewCount).index)
   const cue = getReviewCue(lesson.id, cueIndex)
+  const phaseHeading = useRef<HTMLHeadingElement>(null)
+  const previousPhase = useRef(showAnswer)
+  useEffect(() => {
+    if (showAnswer !== previousPhase.current) phaseHeading.current?.focus()
+    previousPhase.current = showAnswer
+  }, [showAnswer])
 
   return (
     <Modal title={`复习 · ${lesson.title}`} onClose={onClose} className="review-session-modal">
@@ -38,7 +45,7 @@ export default function ReviewSession({ lesson, entry, early, onClose, onOutcome
             <span className="review-recall-icon"><BookOpenCheck size={25} /></span>
             <div className="review-cue-content" aria-live="polite">
               {cue.context && <p className="review-cue-context"><strong>想象这个情境</strong><span>{cue.context}</span></p>}
-              <h3>“{lesson.title}”怎么做？</h3>
+              <h3 ref={phaseHeading} tabIndex={-1}>“{lesson.title}”怎么做？</h3>
               <p>先不看答案，在脑中回忆动作，再自然地试做一次。想不起来也没关系。</p>
             </div>
             {cue.total > 1 && <div className="review-cue-controls" role="group" aria-label="选择回忆提示">
@@ -58,20 +65,21 @@ export default function ReviewSession({ lesson, entry, early, onClose, onOutcome
         </section>
       ) : (
         <section aria-label="查看示范并自评">
+          <h3 ref={phaseHeading} tabIndex={-1} className="review-reveal-heading">查看示范，再自评</h3>
           <div className={`review-session-demo theme-${lesson.theme}`}>
             <div className="review-session-hand"><HandIllustration shape={lesson.shape} motion={lesson.motion} showMotion={lesson.motion !== undefined} playing={lesson.motion !== undefined && allowsAnimation} /></div>
             <strong>{lesson.shapeLabel}</strong>
           </div>
           <div className="review-session-steps" role="group" aria-label="复习动作步骤">
-            {lesson.steps.map((item, index) => <button key={item.title} className={step === index ? 'active' : ''} aria-pressed={step === index} onClick={() => setStep(index)}><span>{index + 1}</span>{item.title}</button>)}
+            {lesson.steps.map((item, index) => <button key={item.title} className={step === index ? 'active' : ''} aria-pressed={step === index} aria-current={step === index ? 'step' : undefined} onClick={() => setStep(index)}><span>{index + 1}</span>{item.title}</button>)}
           </div>
           <p className="review-current-step" aria-live="polite">{lesson.steps[step].description}</p>
           <p className="review-session-motion-note">{lesson.motion && !allowsAnimation ? '已减少动画，可点击步骤逐项对照。' : '慢慢对照，不需要追求动作幅度或速度。'}</p>
           <div className="review-self-rating"><h3>这次复习感觉怎么样？</h3><p>按自己的真实感受选择。自评只调整你的复习计划，不是 AI 对记忆能力的判断。</p></div>
           <div className="review-session-actions">
             <button className="button button-secondary" onClick={() => setShowAnswer(false)}><ChevronLeft size={16} />再试一次</button>
-            <button className="button button-quiet" onClick={() => onOutcome('again')}><RotateCcw size={15} />还需巩固</button>
-            <button className="button button-primary" onClick={() => onOutcome('remembered')}><Check size={15} />已经掌握</button>
+            <button className="button button-quiet" disabled={submitting} onClick={() => onOutcome('again')}><RotateCcw size={15} />还需巩固</button>
+            <button className="button button-primary" disabled={submitting} onClick={() => onOutcome('remembered')}><Check size={15} />已经掌握</button>
           </div>
           <Link to={`/lesson/${lesson.id}`} className="review-full-lesson"><Lightbulb size={14} />需要更多讲解？查看完整课程<ArrowRight size={14} /></Link>
         </section>

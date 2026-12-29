@@ -44,6 +44,9 @@ export default function ProgressPage() {
   const { progress, stats, setWeeklyGoal, resetProgress } = useLearning()
   const [params, setParams] = useSearchParams()
   const [showReset, setShowReset] = useState(false)
+  const [resetError, setResetError] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [resetSnapshot, setResetSnapshot] = useState<string | null>(null)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
   const [hasDrafts, setHasDrafts] = useState(hasNoteDrafts)
   const today = useToday()
@@ -167,7 +170,7 @@ export default function ProgressPage() {
             <div className="quiz-progress-line"><CheckCircle2 size={16} /><span>理解自测</span><strong>{Object.values(progress.quizResults).filter((result) => result.passed).length} / {LESSONS.length}</strong></div>
             <Link to="/review" className="quiz-progress-line review-progress-line"><CalendarCheck size={16} /><span>复习计划</span><strong>{stats.reviewCount} 次<ChevronRight size={14} /></strong></Link>
           </section>
-          <section className="card data-control-card"><ShieldCheck size={24} /><h3>你的记录，你做主</h3><p>学习数据只保存在当前浏览器，不上传到服务器。</p><ProgressBackup /><button className="text-button danger-text" onClick={() => setShowReset(true)} disabled={progress.activityDates.length === 0 && progress.favorites.length === 0 && Object.keys(progress.quizResults).length === 0 && Object.keys(progress.reviews).length === 0 && Object.keys(progress.notes).length === 0 && !hasDrafts}><Trash2 size={15} />清除全部学习记录</button></section>
+          <section className="card data-control-card"><ShieldCheck size={24} /><h3>你的记录，你做主</h3><p>学习数据只保存在当前浏览器，不上传到服务器。</p><ProgressBackup /><button className="text-button danger-text" onClick={() => { setResetError(false); setResetSnapshot(JSON.stringify(progress)); setShowReset(true) }} disabled={progress.activityDates.length === 0 && progress.favorites.length === 0 && Object.keys(progress.quizResults).length === 0 && Object.keys(progress.reviews).length === 0 && Object.keys(progress.notes).length === 0 && !hasDrafts}><Trash2 size={15} />清除全部学习记录</button></section>
         </aside>
       </div>
 
@@ -176,7 +179,7 @@ export default function ProgressPage() {
         {favoriteLessons.length ? <div className="favorite-lesson-list">{favoriteLessons.map((lesson) => <Link to={`/lesson/${lesson.id}`} key={lesson.id} className={`favorite-lesson theme-${lesson.theme}`}><HandIllustration shape={lesson.shape} /><span><strong>{lesson.title}</strong><small>{lesson.category} · {lesson.duration} 分钟</small></span><ChevronRight size={18} /></Link>)}</div> : <div className="favorites-empty"><Bookmark size={24} /><p>点击课程上的收藏图标，把感兴趣的内容留在这里。</p><Link to="/lessons" className="text-link">去发现课程<ArrowRight size={16} /></Link></div>}
       </section>
 
-      {showReset && <Modal title="清除学习记录？" onClose={() => setShowReset(false)}><div className="modal-feature-icon warning-icon"><RotateCcw size={26} /></div><p className="modal-description">将删除本浏览器中的课程进度、收藏、练习记录、复习计划、学习笔记、未保存草稿与学习目标。这个操作无法撤销，但不会影响任何摄像头权限。</p><div className="modal-actions"><button className="button button-secondary" onClick={() => setShowReset(false)}>保留记录</button><button className="button button-danger" onClick={() => { resetProgress(); setHasDrafts(false); setShowReset(false) }}><Trash2 size={17} />确认清除</button></div></Modal>}
+      {showReset && <Modal title="清除学习记录？" onClose={() => setShowReset(false)}><div className="modal-feature-icon warning-icon"><RotateCcw size={26} /></div><p className="modal-description">将删除本浏览器中的课程进度、收藏、练习记录、复习计划、学习笔记、未保存草稿与学习目标。这个操作无法撤销，但不会影响任何摄像头权限。</p>{resetError && <p className="backup-notice error" role="alert">清除未写入本机，或确认期间记录已更新；现有记录和草稿已保留。可取消后重新确认。</p>}<div className="modal-actions"><button className="button button-secondary" onClick={() => setShowReset(false)}>保留记录</button><button className="button button-danger" disabled={resetting} onClick={async () => { setResetting(true); const cleared = resetSnapshot !== null && await resetProgress(resetSnapshot); setResetting(false); if (!cleared) { setResetError(true); return } setHasDrafts(false); setShowReset(false) }}><Trash2 size={17} />确认清除</button></div></Modal>}
     </div>
   )
 }

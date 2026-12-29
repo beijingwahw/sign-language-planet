@@ -111,6 +111,19 @@ function isCompleteHand(landmarks: HandPoint[]): boolean {
     Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z))
 }
 
+export function getHandFraming(landmarks: HandPoint[]): ShapeEvaluation['framing'] {
+  const xs = landmarks.slice(0, 21).map((point) => point.x)
+  const ys = landmarks.slice(0, 21).map((point) => point.y)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+  const outside = landmarks.slice(0, 21).some((point) =>
+    point.x < 0.005 || point.x > 0.995 || point.y < 0.005 || point.y > 0.995)
+  const handSpan = Math.hypot(maxX - minX, maxY - minY)
+  return outside ? 'edge' : handSpan < 0.22 ? 'far' : 'good'
+}
+
 export function evaluateHandShape(
   landmarks: HandPoint[],
   target: CoachTarget,
@@ -146,16 +159,7 @@ export function evaluateHandShape(
     return [finger, clamp(0.5 + (agreement - 0.55) * 2.5)]
   })) as Record<FingerName, number>
 
-  const xs = landmarks.slice(0, 21).map((point) => point.x)
-  const ys = landmarks.slice(0, 21).map((point) => point.y)
-  const minX = Math.min(...xs)
-  const maxX = Math.max(...xs)
-  const minY = Math.min(...ys)
-  const maxY = Math.max(...ys)
-  const outside = landmarks.slice(0, 21).some((point) =>
-    point.x < 0.005 || point.x > 0.995 || point.y < 0.005 || point.y > 0.995)
-  const handSpan = Math.hypot(maxX - minX, maxY - minY)
-  const framing = outside ? 'edge' : handSpan < 0.22 ? 'far' : 'good'
+  const framing = getHandFraming(landmarks)
 
   const baseScore = scoredFingers.reduce((total, finger) => total + qualities[finger], 0)
     / scoredFingers.length * 100

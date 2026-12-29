@@ -14,7 +14,7 @@ export function useToday(): Date {
     let timer: number | undefined
     const update = () => {
       const now = new Date()
-      setToday((current) => current.toDateString() === now.toDateString() ? current : now)
+      setToday(now)
       timer = window.setTimeout(update, getNextDayDelay(now))
     }
     const refresh = () => {

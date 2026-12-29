@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { AlertTriangle, CheckCircle2, Download, FileText, Upload } from 'lucide-react'
-import { buildProgressBackup, parseProgressBackup } from '../lib/backup'
+import { buildProgressBackup, hasLearnerData, parseProgressBackup } from '../lib/backup'
 import type { BackupPreview } from '../lib/backup'
 import { localDay } from '../lib/storage'
 import { useLearning } from '../context/learning-context'
@@ -12,13 +12,12 @@ export default function ProgressBackup() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [candidate, setCandidate] = useState<BackupPreview | null>(null)
   const [reading, setReading] = useState(false)
+  const [restoreError, setRestoreError] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  const hasData = progress.completed.length > 0
-    || progress.favorites.length > 0
-    || progress.practices.length > 0
-    || Object.keys(progress.quizResults).length > 0
-    || Object.keys(progress.reviews).length > 0
-    || Object.keys(progress.notes).length > 0
+  const hasData = hasLearnerData(progress)
+  const [confirmRisk, setConfirmRisk] = useState(false)
+  const [expectedSnapshot, setExpectedSnapshot] = useState<string | null>(null)
 
   function exportBackup() {
     const blob = new Blob([buildProgressBackup(progress)], { type: 'application/json;charset=utf-8' })
@@ -37,7 +36,10 @@ export default function ProgressBackup() {
     const file = event.target.files?.[0]
     const input = event.currentTarget
     if (!file) return
+    const previewBaseline = JSON.stringify(progress)
     setReading(true)
+    setConfirmRisk(false)
+    setRestoreError(false)
     setNotice(null)
     setCandidate(null)
     try {
@@ -45,6 +47,7 @@ export default function ProgressBackup() {
       if (file.size > 1024 * 1024) throw new Error('备份文件不能超过 1MB')
       const parsed = parseProgressBackup(await file.text())
       setCandidate(parsed)
+      setExpectedSnapshot(previewBaseline)
     } catch (error) {
       setNotice({ type: 'error', text: error instanceof Error ? error.message : '无法读取备份，请重新选择文件' })
     } finally {
@@ -53,9 +56,16 @@ export default function ProgressBackup() {
     }
   }
 
-  function confirmRestore() {
-    if (!candidate) return
-    replaceProgress(candidate.progress)
+  async function confirmRestore() {
+    if (!candidate || expectedSnapshot === null || restoring || ((candidate.empty || candidate.adjustedFields.length > 0) && !confirmRisk)) return
+    setRestoring(true)
+    const restored = await replaceProgress(candidate.progress, expectedSnapshot)
+    setRestoring(false)
+    if (!restored) {
+      setRestoreError(true)
+      return
+    }
+    setRestoreError(false)
     setCandidate(null)
     setNotice({ type: 'success', text: '学习记录已恢复，笔记和复习计划也已同步' })
   }
@@ -83,7 +93,12 @@ export default function ProgressBackup() {
           </div>
           <p className="backup-export-time">导出时间：{new Date(candidate.exportedAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
           <p className="backup-warning"><AlertTriangle size={17} />此操作会替换当前学习记录，不会上传备份文件。</p>
-          <div className="modal-actions"><button className="button button-secondary" onClick={() => setCandidate(null)}>取消</button><button className="button button-danger" onClick={confirmRestore}><CheckCircle2 size={17} />确认覆盖并恢复</button></div>
+          {(candidate.empty || candidate.adjustedFields.length > 0) && <div className="backup-risk">
+            {candidate.empty && <p>这份备份没有学习记录或自定义目标，恢复将覆盖当前记录。</p>}
+            {candidate.adjustedFields.length > 0 && <p>以下内容存在无效项或旧格式，预览已按当前规则修正：{candidate.adjustedFields.join('、')}。部分内容可能无法恢复。</p>}
+            <label><input type="checkbox" checked={confirmRisk} disabled={restoring} onChange={(event)=>setConfirmRisk(event.target.checked)} />我已确认预览结果，并了解覆盖风险。</label>
+          </div>}
+          {restoreError && <p className="backup-notice error" role="alert">恢复未写入本机，或预览之后记录已被更新。现有记录和备份预览仍保留；可重试，或取消后重新导入核对。</p>}<div className="modal-actions"><button className="button button-secondary" onClick={() => setCandidate(null)}>取消</button><button className="button button-danger" disabled={restoring || ((candidate.empty || candidate.adjustedFields.length > 0) && !confirmRisk)} onClick={confirmRestore}><CheckCircle2 size={17} />确认覆盖并恢复</button></div>
         </Modal>
       )}
     </div>

@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { ArrowRight, CalendarCheck, Check, CheckCircle2, Clock3, Info } from 'lucide-react'
+import { ArrowRight, BookOpenCheck, CalendarCheck, Check, CheckCircle2, Clock3, Info } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import HandIllustration from '../components/HandIllustration'
 import ReviewSession from '../components/ReviewSession'
 import { PageHeading } from '../components/Ui'
 import { useLearning } from '../context/learning-context'
 import { getLesson, LESSONS } from '../data/lessons'
 import { useToday } from '../hooks/useToday'
-import { applyReviewOutcome, formatDueDate, isReviewDue, isReviewedToday, REVIEW_LEVELS } from '../lib/review'
+import { formatDueDate, isReviewDue, isReviewedToday, REVIEW_LEVELS } from '../lib/review'
 import type { ReviewEntry, ReviewResult } from '../lib/review'
 import type { Lesson } from '../data/lessons'
 
@@ -23,7 +22,7 @@ interface ReviewCardProps {
 function ReviewLessonCard({ lesson, entry, early, reviewedToday, today, onStart }: ReviewCardProps) {
   return (
     <article className={`review-lesson-card theme-${lesson.theme}`}>
-      <div className="review-card-art"><HandIllustration shape={lesson.shape} /></div>
+      <div className="review-card-art review-card-recall-art" aria-hidden="true"><BookOpenCheck size={32} /></div>
       <div className="review-card-content">
         <div className="review-card-heading"><div><p>{lesson.category}</p><h3>{lesson.title}</h3></div><span className={`review-due-badge ${early ? '' : 'is-due'}`}><Clock3 size={13} />{formatDueDate(entry.dueDate, today)}</span></div>
         <div className="review-card-meta"><span>阶段 {entry.level + 1} · {REVIEW_LEVELS[entry.level]}</span><span>已复习 {entry.reviewCount} 次</span></div>
@@ -42,6 +41,7 @@ export default function ReviewPage() {
   const today = useToday()
   const [session, setSession] = useState<{ lesson: Lesson; entry: ReviewEntry; early: boolean } | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
   const scheduled = LESSONS.flatMap((lesson) => {
     const entry = progress.reviews[lesson.id]
     return entry ? [{ lesson, entry }] : []
@@ -55,13 +55,17 @@ export default function ReviewPage() {
     setSession({ lesson, entry, early })
   }
 
-  function handleReviewOutcome(outcome: ReviewResult) {
-    if (!session) return
-    const updated = applyReviewOutcome(session.entry, outcome, today, session.early)
+  async function handleReviewOutcome(outcome: ReviewResult) {
+    if (!session || submitting) return
+    setSubmitting(true)
+    const result = await markReview(session.lesson.id, outcome, session.early)
+    setSubmitting(false)
     setSession(null)
-    if (!updated) return
-    markReview(session.lesson.id, outcome, session.early)
-    setConfirmation(`“${session.lesson.title}”的复习自评已记录，下次复习：${formatDueDate(updated.dueDate, today)}。`)
+    if (!result) {
+      setConfirmation('这次复习未重复记录；请查看当前的复习计划。')
+      return
+    }
+    setConfirmation(`“${session.lesson.title}”的复习自评${result.persisted ? '已记录' : '暂留在当前会话，本机尚未保存'}，下次复习：${formatDueDate(result.entry.dueDate, result.reviewedAt)}。`)
   }
 
   return (
@@ -104,7 +108,7 @@ export default function ReviewPage() {
         </>
       )}
       <aside className="review-method-note"><Info size={19} /><div><h3>复习间隔如何工作？</h3><p>复习时先回忆试做，再对照示范进行自评。每次选择“已经掌握”，下次复习会进入 3、7、14、30 天的后续间隔；“还需巩固”会重新回到次日复习。你的自评只用于调整自己的计划，不是 AI 对记忆能力的判断。</p></div></aside>
-      {session && <ReviewSession key={session.lesson.id} lesson={session.lesson} entry={session.entry} early={session.early} onClose={() => setSession(null)} onOutcome={handleReviewOutcome} />}
+      {session && <ReviewSession key={session.lesson.id} lesson={session.lesson} entry={session.entry} early={session.early} submitting={submitting} onClose={() => setSession(null)} onOutcome={handleReviewOutcome} />}
     </div>
   )
 }

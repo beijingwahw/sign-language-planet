@@ -46,7 +46,7 @@ type DialogType = 'privacy' | 'about' | 'notifications' | 'profile' | 'accessibi
 export default function AppLayout() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { progress, stats } = useLearning()
+  const { progress, stats, persistenceError, persistenceConflict, retryPersistence } = useLearning()
   const [mobileOpen, setMobileOpen] = useState(false)
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
   const mobileCloseButtonRef = useRef<HTMLButtonElement>(null)
@@ -184,6 +184,7 @@ export default function AppLayout() {
           </div>
         </header>
         <main className="app-main" id="main-content">
+          {persistenceError && <div className="card persistence-warning" role="status"><p>{persistenceConflict ? '另一标签页已修改记录，当前未保存学习活动仍在本页。为避免覆盖数据，请先导出备份再刷新。' : '本机学习记录写入遇到问题。你仍可学习；离开前请重试或导出备份。未成功的笔记或恢复操作请在原处重试。'}</p>{persistenceConflict ? <Link className="button button-secondary" to="/progress">前往备份</Link> : <button type="button" className="button button-secondary" onClick={retryPersistence}>重试保存当前记录</button>}</div> }
           <Outlet />
         </main>
         <footer className="workspace-footer">

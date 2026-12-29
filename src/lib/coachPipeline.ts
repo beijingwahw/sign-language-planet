@@ -1,4 +1,5 @@
 import { detectThumbBends, detectWave, evaluateHandShape, getThumbExtension } from './handAnalysis.ts'
+import { inspectHandObservation, insufficientObservationFeedback } from './coachEvidence.ts'
 import { MOTION_TEXT } from './motion.ts'
 import {
   advanceStability,
@@ -31,33 +32,6 @@ export interface CoachFrameResult {
   feedback: CoachFeedback
 }
 
-function adjustmentTitle(framing: CoachFeedback['evaluation']): string {
-  if (framing?.framing === 'far') return '手离镜头有点远'
-  if (framing?.framing === 'edge') return '手部超出画面'
-  return '再调整一下手形'
-}
-
-function noHandFeedback(
-  width: number,
-  height: number,
-  motionComplete: boolean,
-): CoachFeedback {
-  return {
-    source: 'camera',
-    status: 'no-hand',
-    title: '没有检测到手',
-    detail: '请将一只手放入画面，并保持光线充足',
-    score: null,
-    progress: 0,
-    matched: false,
-    motionComplete,
-    landmarks: [],
-    width,
-    height,
-    evaluation: null,
-  }
-}
-
 function resetPipelineStability(session: CoachPipelineSession): CoachPipelineSession {
   return {
     ...resetStability(session),
@@ -69,12 +43,12 @@ function resetPipelineStability(session: CoachPipelineSession): CoachPipelineSes
 export function processCoachFrame(input: CoachFrameInput): CoachFrameResult {
   const { target, width, height } = input
   const motionText = target.motion ? MOTION_TEXT[target.motion] : null
-  const initialMotionComplete = !motionText || input.session.motionComplete
 
-  if (input.landmarks.length !== 21) {
+  const observation = inspectHandObservation(input.landmarks, width, height)
+  if (observation !== 'observable') {
     return {
-      session: resetPipelineStability(input.session),
-      feedback: noHandFeedback(width, height, initialMotionComplete),
+      session: interruptCoachEvidence(input.session),
+      feedback: insufficientObservationFeedback('camera', observation, width, height, !motionText || (input.session.success && input.session.motionComplete)),
     }
   }
 
@@ -106,9 +80,10 @@ export function processCoachFrame(input: CoachFrameInput): CoachFrameResult {
     return {
       session,
       feedback: {
+        observation: 'observable',
         source: 'camera',
         status: 'adjust',
-        title: evaluation.matched ? '接近目标，再精准一点' : adjustmentTitle(evaluation),
+        title: evaluation.matched ? '接近目标，再精准一点' : '试着调整手形',
         detail: evaluation.matched
           ? `当前匹配 ${evaluation.score} 分，本次目标 ${minimumScore} 分`
           : evaluation.tips.join('；') || '请对照目标手形调整手指',
@@ -129,6 +104,7 @@ export function processCoachFrame(input: CoachFrameInput): CoachFrameResult {
     return {
       session,
       feedback: {
+        observation: 'observable',
         source: 'camera',
         status: 'motion',
         title: motionText.startTitle,
@@ -150,6 +126,7 @@ export function processCoachFrame(input: CoachFrameInput): CoachFrameResult {
   return {
     session,
     feedback: {
+      observation: 'observable',
       source: 'camera',
       status: stability.succeeded ? 'success' : 'hold',
       title: stability.succeeded ? '练习成功' : '手形正确，保持稳定',
@@ -166,4 +143,15 @@ export function processCoachFrame(input: CoachFrameInput): CoachFrameResult {
       evaluation,
     },
   }
+}
+
+// An interrupted observation cannot contribute elapsed time or motion samples
+// to a new hold. A completed repetition remains completed.
+export function interruptCoachEvidence(session: CoachPipelineSession): CoachPipelineSession {
+  if (session.success) return session
+  return { ...resetStability(session), motionComplete: false, waveHistory: [], thumbHistory: [] }
+}
+
+export function hasCoachObservationGap(lastAt: number | null, now: number, maxGap: number): boolean {
+  return lastAt !== null && (!Number.isFinite(now) || now < lastAt || now - lastAt > maxGap)
 }

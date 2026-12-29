@@ -76,7 +76,7 @@ export function canProcessVideoFrame(
   if (!isCameraCallbackCurrent(state, generation)) return false
   if (frame.visibility === 'hidden' || frame.readyState < 2) return false
   if (frame.videoWidth <= 0 || frame.videoHeight <= 0) return false
-  if (!frame.track) return true
+  if (!frame.track) return false
   return frame.track.enabled !== false
     && frame.track.muted !== true
     && frame.track.readyState !== 'ended'
