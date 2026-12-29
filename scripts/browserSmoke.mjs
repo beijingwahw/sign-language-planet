@@ -46,10 +46,18 @@ try {
   const initial=requests.filter(r=>r.phase==='cold-shell')
   const initialAI=initial.filter(r=>r.url.includes('/ai/'))
   console.log(JSON.stringify({phase:'cold-shell',controllerMilliseconds:Date.now()-started,observedResponseBodyBytes:initial.reduce((n,r)=>n+(r.bytes??0),0),unknownSizes:initial.filter(r=>r.bytes===null).length,aiRequests:initialAI.map(r=>({url:new URL(r.url).pathname,bytes:r.bytes}))}))
+  phase='first-visit-onboarding'
+  // Exercise the public dismissal action rather than bypassing the dialog or
+  // pre-seeding storage. Its persistent dismissal is part of the cold journey.
+  await page.getByRole('button',{name:'先自己看看',exact:true}).click()
+  await page.locator('dialog.guide-modal').waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(()=>localStorage.getItem('sign-language-planet.onboarding.done')),'1')
+  console.log(JSON.stringify({phase,dismissed:true}))
   phase='first-offline-practice'
   await context.setOffline(true)
   await page.goto(preview.baseURL+'practice?lesson=good')
   await page.getByRole('heading',{name:'看见动作，练得更自信'}).waitFor({timeout:30_000})
+  console.log(JSON.stringify({phase,routeMounted:true,controller:await page.evaluate(()=>Boolean(navigator.serviceWorker.controller))}))
   const readRecord=()=>page.evaluate(()=>{
     const data=JSON.parse(localStorage.getItem('sign-language-planet.progress.v1')??'{}')
     return {practices:data.practices??[],completed:data.completed??[],reviews:data.reviews??{}}
