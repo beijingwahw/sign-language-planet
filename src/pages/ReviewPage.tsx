@@ -5,7 +5,7 @@ import ReviewSession from '../components/ReviewSession'
 import { PageHeading } from '../components/Ui'
 import { useLearning } from '../context/learning-context'
 import { getLesson, LESSONS } from '../data/lessons'
-import { useToday } from '../hooks/useToday'
+import { getLessonTrust } from '../lib/lessonTrust'
 import { formatDueDate, isReviewDue, isReviewedToday, REVIEW_LEVELS } from '../lib/review'
 import type { ReviewEntry, ReviewResult } from '../lib/review'
 import type { Lesson } from '../data/lessons'
@@ -25,6 +25,7 @@ function ReviewLessonCard({ lesson, entry, early, reviewedToday, today, onStart 
       <div className="review-card-art review-card-recall-art" aria-hidden="true"><BookOpenCheck size={32} /></div>
       <div className="review-card-content">
         <div className="review-card-heading"><div><p>{lesson.category}</p><h3>{lesson.title}</h3></div><span className={`review-due-badge ${early ? '' : 'is-due'}`}><Clock3 size={13} />{formatDueDate(entry.dueDate, today)}</span></div>
+        <p className="review-language-scope">{getLessonTrust(lesson).language}</p>
         <div className="review-card-meta"><span>阶段 {entry.level + 1} · {REVIEW_LEVELS[entry.level]}</span><span>已复习 {entry.reviewCount} 次</span></div>
         {entry.lastResult && <p className="review-last-result">上次自评：{entry.lastResult === 'again' ? '还需巩固' : '已经掌握'}</p>}
         <div className="review-card-actions">
@@ -37,8 +38,7 @@ function ReviewLessonCard({ lesson, entry, early, reviewedToday, today, onStart 
 }
 
 export default function ReviewPage() {
-  const { progress, stats, markReview } = useLearning()
-  const today = useToday()
+  const { progress, stats, today, markReview } = useLearning()
   const [session, setSession] = useState<{ lesson: Lesson; entry: ReviewEntry; early: boolean } | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)

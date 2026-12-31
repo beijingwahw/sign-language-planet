@@ -18,24 +18,14 @@ import LessonCard from '../components/LessonCard'
 import { ProgressRing, SectionHeader } from '../components/Ui'
 import { useLearning } from '../context/learning-context'
 import { getLesson, LESSONS } from '../data/lessons'
-import { localDay } from '../lib/storage'
-import { useToday } from '../hooks/useToday'
-
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
 
 export default function Dashboard() {
   const { progress, stats } = useLearning()
-  const today = useToday()
   const nextLesson = LESSONS.find((lesson) => !progress.completed.includes(lesson.id))
     ?? getLesson(progress.lastLessonId)
     ?? LESSONS[0]
   const goalCompleted = Number(stats.todayLesson) + Number(stats.todayPractice)
-  const todayIndex = (today.getDay() + 6) % 7
-  const weekDays = WEEKDAYS.map((day, index) => {
-    const date = new Date(today)
-    date.setDate(date.getDate() - todayIndex + index)
-    return { day, date: localDay(date) }
-  })
+  const { days: weekDays, todayIndex } = stats.calendar
 
   return (
     <div className="dashboard-page">
@@ -114,9 +104,9 @@ export default function Dashboard() {
           <section className="week-card card">
             <div className="section-header"><div><p className="eyebrow">本周足迹</p><h3>坚持，比完美更重要</h3></div><span className="week-total">{stats.weekCount}<small>次</small></span></div>
             <div className="week-days">
-              {weekDays.map(({ day, date }, index) => (
-                <div key={day} className={`${index === todayIndex ? 'today' : ''} ${progress.activityDates.includes(date) ? 'has-activity' : ''}`}>
-                  <span>{day}</span><i>{progress.activityDates.includes(date) ? <Check size={13} /> : index === todayIndex ? date.slice(-2) : ''}</i>
+              {weekDays.map(({ label, key, count }, index) => (
+                <div key={key} className={`${index === todayIndex ? 'today' : ''} ${count ? 'has-activity' : ''}`}>
+                  <span>{label}</span><i>{count > 0 ? <Check size={13} /> : index === todayIndex ? key.slice(-2) : ''}</i>
                 </div>
               ))}
             </div>

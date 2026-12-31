@@ -27,7 +27,9 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import HandIllustration from '../components/HandIllustration'
 import HandOverlay from '../components/HandOverlay'
+import LessonContextCue from '../components/LessonContextCue'
 import Modal from '../components/Modal'
+import CoachAnnouncement from '../components/practice/CoachAnnouncement'
 import PracticeSettings from '../components/practice/PracticeSettings'
 import PracticeSessionSummary from '../components/practice/PracticeSessionSummary'
 import { PageHeading } from '../components/Ui'
@@ -41,7 +43,9 @@ import type { FingerName, PracticeAttempt } from '../types/coach'
 import { PRACTICE_DIFFICULTIES } from '../types/practice'
 import { MOTION_TEXT } from '../lib/motion'
 import { classifyCoachFeedback } from '../lib/coachEvidence'
+import { describeCoachAnnouncement } from '../lib/coachAnnouncement'
 import { eligibleAttemptRecord, settlePhotoRead } from '../lib/practiceEvidence'
+import { addGroupMatch, settleGroupMatch, summarizeGroup, type GroupMatch } from '../lib/practiceGroup'
 
 const FINGERS: FingerName[] = ['thumb', 'index', 'middle', 'ring', 'pinky']
 const MAX_PHOTO_SIZE = 10 * 1024 * 1024
@@ -54,7 +58,7 @@ export default function PracticePage() {
 }
 
 function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeLesson: (id: string) => void }) {
-  const { progress, recordPractice, persistenceError } = useLearning()
+  const { recordPractice } = useLearning()
   const { preferences, updatePreferences } = usePracticePreferences()
   const {
     videoRef,
@@ -75,7 +79,7 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
   const [isPhotoReading, setIsPhotoReading] = useState(false)
   const [showCameraInfo, setShowCameraInfo] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
-  const [sessionStart, setSessionStart] = useState(() => Date.now())
+  const [groupMatches, setGroupMatches] = useState<readonly GroupMatch[]>([])
   const [showSummary, setShowSummary] = useState(false)
   const [recordStatus, setRecordStatus] = useState<'pending' | 'saved' | 'session' | null>(null)
   const sampleImageRef = useRef<HTMLImageElement>(null)
@@ -90,10 +94,7 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
   const hasCameraError = cameraStatus === 'denied' || cameraStatus === 'unavailable' || cameraStatus === 'error'
   const difficulty = PRACTICE_DIFFICULTIES[preferences.difficulty]
   const motionText = lesson.motion ? MOTION_TEXT[lesson.motion] : null
-  const sessionScores = progress.practices
-    .filter((record) => record.lessonId === lesson.id && record.source === 'camera' && Date.parse(record.completedAt) >= sessionStart)
-    .map((record) => record.score)
-    .slice(0, preferences.repeatGoal)
+  const { scores: sessionScores, unconfirmedCount } = summarizeGroup(groupMatches, preferences.repeatGoal)
   const completedReps = sessionScores.length
   const isGroupComplete = completedReps >= preferences.repeatGoal && completedReps > 0
   const coachTarget = {
@@ -124,9 +125,12 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
     if (!result) return
     recordedRef.current = result.attempt
     setRecordStatus('pending')
-    void recordPractice(result.attempt.lessonId, result.score, result.source).then((saved) => {
+    if (result.source === 'camera') setGroupMatches((matches) => addGroupMatch(matches, result.attempt, result.score))
+    const settle = (saved: boolean) => {
+      if (result.source === 'camera') setGroupMatches((matches) => settleGroupMatch(matches, result.attempt, saved))
       if (activeAttemptRef.current === result.attempt) setRecordStatus(saved ? 'saved' : 'session')
-    })
+    }
+    void recordPractice(result.attempt.lessonId, result.score, result.source).then(settle, () => settle(false))
   }, [feedback, lesson.id, recordPractice])
 
   function beginAttempt(kind: PracticeAttempt['kind']): PracticeAttempt {
@@ -139,7 +143,7 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
   function resetSession() {
     activeAttemptRef.current = null
     recordedRef.current = null
-    setSessionStart(Date.now())
+    setGroupMatches([])
     setShowSummary(false)
   }
 
@@ -286,7 +290,9 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
         </div>
       </div>
 
-      {showSummary ? <PracticeSessionSummary scores={sessionScores} onRestart={restartGroup} /> : (
+      <LessonContextCue lesson={lesson} />
+
+      {showSummary ? <PracticeSessionSummary scores={sessionScores} unconfirmedCount={unconfirmedCount} onRestart={restartGroup} /> : (
         <div className="practice-layout">
           <section className="camera-card">
             <div className="camera-card-header">
@@ -339,7 +345,8 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
             <div className="coach-panel-heading"><span className="coach-avatar"><Sparkles size={22} /></span><div><h2>AI 手形教练</h2><p>细致观察，陪你慢慢练</p></div><span className={`coach-status ${cameraStatus === 'active' || feedback ? 'online' : ''}`}>{cameraStatus === 'active' ? '指导中' : feedback ? '已分析' : '待开始'}</span></div>
             <div className="coach-reference"><div><span className="eyebrow">对照手形</span><h3>{lesson.title}</h3><p>{lesson.shapeLabel}{motionText ? `，然后${motionText.hint}` : ''}</p><small>{difficulty.label} · ≥{difficulty.minimumScore} 分 · 保持 {(difficulty.holdDuration / 1000).toFixed(1)} 秒</small></div><HandIllustration shape={lesson.shape} showMotion={lesson.motion !== undefined} motion={lesson.motion} /></div>
 
-            <div className={`coach-feedback ${feedback?.status === 'success' ? 'is-success' : ''}`} aria-live="polite" aria-busy={isImageBusy || modelStatus === 'loading'}>
+            <CoachAnnouncement {...describeCoachAnnouncement(feedback, statusTitle, statusDetail, recordStatus, imageKind === 'photo')} />
+            <div className={`coach-feedback ${feedback?.status === 'success' ? 'is-success' : ''}`} aria-busy={isImageBusy || modelStatus === 'loading'}>
               <div className="coach-score-row">
                 <div className={`score-display ${feedback?.score === null || !feedback ? 'is-empty' : ''}`}><strong>{feedback?.score ?? '—'}</strong><span>{evidence.coaching === 'retry-observation' ? '暂不评分' : mode === 'sample' ? imageKind === 'photo' ? '照片手形匹配' : '示例手形匹配' : `目标 ${difficulty.minimumScore} 分`}</span></div>
                 <div className="coach-feedback-copy"><span className={`feedback-status-dot ${feedback?.status ?? ''}`} /><h3>{statusTitle}</h3><p>{statusDetail}</p></div>
@@ -358,7 +365,7 @@ function PracticeSession({ lesson, onChangeLesson }: { lesson: Lesson; onChangeL
               <div className="coach-getting-started"><h3>这样练，效果更好</h3><div><span>1</span><p><strong>让手完整入镜</strong><small>手部距离镜头约 40–60 厘米</small></p></div><div><span>2</span><p><strong>对照目标手形</strong><small>先看目标与实际手指状态，再调整细节</small></p></div><div><span>3</span><p><strong>保持稳定，跟随反馈</strong><small>{difficulty.description}</small></p></div></div>
             )}
             {evidence.eligibleMatch && feedback?.status === 'success' ? (
-              <div className="practice-success"><CheckCircle2 size={22} /><div><h3>{feedback.source === 'camera' ? recordStatus === 'pending' || recordStatus === null ? '本次手形匹配完成' : `第 ${completedReps}/${preferences.repeatGoal} 次练习完成` : imageKind === 'photo' ? '本地照片分析完成' : '官方示例分析完成'}</h3><p>{feedback.source === 'camera' ? recordStatus === 'pending' || recordStatus === null ? '正在记录本次匹配结果…' : persistenceError ? '本次匹配暂留在当前会话；本机保存失败，请重试。' : '本次基础模型匹配结果已保存，本课已标记为完成；不是手语水平认证。' : imageKind === 'photo' ? recordStatus === 'pending' || recordStatus === null ? '正在记录照片匹配结果…' : persistenceError ? '照片匹配结果暂留在当前会话；本机保存失败，请重试。' : '照片的匹配结果已保存，图片未保存；不验证稳定保持或动态动作。' : '这是官方示例的模型匹配结果，不会计入你的学习成绩。'}</p></div><button className="text-button" disabled={recordStatus === 'pending'} onClick={feedback.source === 'camera' ? isGroupComplete ? finishSession : nextRepetition : imageKind === 'photo' ? openPhotoPicker : runSample}><RotateCcw size={15} />{feedback.source === 'camera' ? isGroupComplete ? '查看组练总结' : '下一次练习' : imageKind === 'photo' ? '更换照片' : '再分析一次'}</button></div>
+              <div className="practice-success"><CheckCircle2 size={22} /><div><h3>{feedback.source === 'camera' ? recordStatus === 'pending' || recordStatus === null ? '本次手形匹配完成' : `第 ${completedReps}/${preferences.repeatGoal} 次练习完成` : imageKind === 'photo' ? '本地照片分析完成' : '官方示例分析完成'}</h3><p>{feedback.source === 'camera' ? recordStatus === 'pending' || recordStatus === null ? '正在记录本次匹配结果…' : recordStatus === 'session' ? '本次匹配的保存尚未确认；请查看学习记录或重试保存。' : '本次基础模型匹配结果已保存，本课已标记为完成；不是手语水平认证。' : imageKind === 'photo' ? recordStatus === 'pending' || recordStatus === null ? '正在记录照片匹配结果…' : recordStatus === 'session' ? '照片匹配结果的保存尚未确认；请查看学习记录或重试保存。' : '照片的匹配结果已保存，图片未保存；不验证稳定保持或动态动作。' : '这是官方示例的模型匹配结果，不会计入你的学习成绩。'}</p></div><button className="text-button" disabled={(feedback.source === 'camera' || imageKind === 'photo') && (recordStatus === 'pending' || recordStatus === null)} onClick={feedback.source === 'camera' ? isGroupComplete ? finishSession : nextRepetition : imageKind === 'photo' ? openPhotoPicker : runSample}><RotateCcw size={15} />{feedback.source === 'camera' ? isGroupComplete ? '查看组练总结' : '下一次练习' : imageKind === 'photo' ? '更换照片' : '再分析一次'}</button></div>
             ) : evidence.coaching === 'retry-observation' ? <div className="coach-suggestions"><h3><Lightbulb size={17} />先让画面可观察</h3><p>当前不能可靠判断手指动作，不代表你做错了。</p><Link className="text-link" to={`/lesson/${lesson.id}`}>查看课程示范<ArrowRight size={15} /></Link></div> : feedback?.evaluation && feedback.evaluation.tips.length > 0 ? (
               <div className="coach-suggestions"><h3><Lightbulb size={17} />试试这样调整</h3>{feedback.evaluation.tips.map((tip) => <p key={tip}><Check size={14} />{tip}</p>)}</div>
             ) : feedback?.status === 'motion' ? <div className="coach-suggestions"><h3><Hand size={17} />加入动作</h3><p><Check size={14} />{motionText?.instruction ?? '保持当前手形'}</p></div> : null}

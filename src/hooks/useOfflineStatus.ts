@@ -28,10 +28,11 @@ export function useOfflineStatus() {
   useEffect(() => {
     let active = true
     let generation = 0
-    const refresh = () => {
+    const refresh = (register: boolean) => {
       const current = ++generation
       const isCurrent = () => active && generation === current
-      void registerOfflineWorker().then(async (registered) => {
+      const controlled = register ? registerOfflineWorker() : Promise.resolve(Boolean(navigator.serviceWorker.controller))
+      void controlled.then(async (registered) => {
         if (!registered) {
           if (isCurrent()) setStatus('unavailable')
           return
@@ -43,13 +44,20 @@ export function useOfflineStatus() {
         if (isCurrent()) setStatus('unavailable')
       })
     }
+    const onController = () => refresh(false)
+    const onFocus = () => refresh(!navigator.serviceWorker.controller)
+    const onOnline = () => refresh(true)
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-      refresh()
-      navigator.serviceWorker.addEventListener('controllerchange', refresh)
+      refresh(true)
+      navigator.serviceWorker.addEventListener('controllerchange', onController)
+      window.addEventListener('focus', onFocus)
+      window.addEventListener('online', onOnline)
     }
     return () => {
       active = false
-      if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('controllerchange', refresh)
+      if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('controllerchange', onController)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('online', onOnline)
     }
   }, [])
 

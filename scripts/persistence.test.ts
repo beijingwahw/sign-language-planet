@@ -80,3 +80,54 @@ test('a stale draft editor cannot overwrite or remove another tab’s draft; cha
     else Reflect.deleteProperty(globalThis,'localStorage')
   }
 })
+
+test('reset draft enumeration detects changed confirmations and reports partial cleanup honestly', async () => {
+  const { captureNoteDraftSnapshot, clearNoteDrafts, noteDraftSnapshotMatches }=await import('../src/lib/noteDrafts.ts')
+  const data=new Map<string,string>()
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const draftKey=(id:string)=>'sign-language-planet.note-draft.v1.'+id
+  const rejected=draftKey('good')
+  let rejectRemoval=false
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    get length(){return data.size},key:(i:number)=>[...data.keys()][i]??null,
+    getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value),
+    removeItem:(key:string)=>{if(rejectRemoval&&key===rejected)throw new Error('denied');data.delete(key)},
+  }})
+  try {
+    writeNoteDraft('hello','old')
+    const first=captureNoteDraftSnapshot()!
+    writeNoteDraft('good','second')
+    assert.equal(noteDraftSnapshotMatches(first,captureNoteDraftSnapshot()),false)
+    const confirmed=captureNoteDraftSnapshot()!
+    rejectRemoval=true
+    const partial=clearNoteDrafts(confirmed)
+    assert.deepEqual(partial,{removed:1,remaining:1,complete:false})
+    assert.equal(readNoteDraft('good'),'second')
+    rejectRemoval=false
+    assert.deepEqual(clearNoteDrafts(captureNoteDraftSnapshot()!),{removed:1,remaining:0,complete:true})
+  } finally {
+    if(original)Object.defineProperty(globalThis,'localStorage',original)
+    else Reflect.deleteProperty(globalThis,'localStorage')
+  }
+})
+
+test('drafts changed after confirmation are preserved during cleanup', async () => {
+  const {captureNoteDraftSnapshot,clearNoteDrafts}=await import('../src/lib/noteDrafts.ts')
+  const data=new Map<string,string>()
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    get length(){return data.size},key:(i:number)=>[...data.keys()][i]??null,
+    getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>data.set(key,value),removeItem:(key:string)=>data.delete(key),
+  }})
+  try {
+    writeNoteDraft('hello','old')
+    const confirmation=captureNoteDraftSnapshot()!
+    writeNoteDraft('hello','new')
+    writeNoteDraft('love','another')
+    assert.deepEqual(clearNoteDrafts(confirmation),{removed:0,remaining:2,complete:false})
+    assert.equal(readNoteDraft('hello'),'new')
+  } finally {
+    if(original)Object.defineProperty(globalThis,'localStorage',original)
+    else Reflect.deleteProperty(globalThis,'localStorage')
+  }
+})

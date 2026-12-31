@@ -65,3 +65,26 @@ test('learning engine replace atomically swaps imported progress', () => {
   assert.deepEqual(replaced, imported)
   assert.deepEqual(reduceLearning(replaced, { type: 'reset' }), defaultProgress())
 })
+
+test('500→501 activity retention is immediate and identical after restore; duplicates remain events', async () => {
+  const { MAX_ACTIVITY_EVENTS }=await import('../src/lib/storage.ts')
+  const { getLesson }=await import('../src/data/lessons.ts')
+  const oldDay='2026-12-01', currentDay='2026-12-30'
+  const full={...defaultProgress(),activityDates:[oldDay,...Array.from({length:MAX_ACTIVITY_EVENTS-1},()=>currentDay)]}
+  const completed=reduceLearning(full,{type:'completeLesson',lessonId:'hello',completedAt:currentDay+'T03:00:00Z',activityDay:currentDay})
+  assert.equal(full.activityDates[0],oldDay)
+  assert.equal(completed.activityDates.length,MAX_ACTIVITY_EVENTS)
+  assert.equal(completed.activityDates.every(day=>day===currentDay),true)
+  assert.deepEqual(normalizeProgress(JSON.parse(JSON.stringify(completed))).activityDates,completed.activityDates)
+  const practice=reduceLearning(full,{type:'recordPractice',record:{id:'p',lessonId:'love',score:90,completedAt:currentDay+'T03:00:00Z',source:'camera'},activityDay:currentDay,completeLesson:true})
+  assert.equal(practice.activityDates.length,MAX_ACTIVITY_EVENTS)
+  assert.equal(practice.activityDates.every(day=>day===currentDay),true)
+  const quiz=reduceLearning(full,{type:'submitQuiz',lessonId:'hello',answer:getLesson('hello')!.quiz.correctIndex,answeredAt:currentDay+'T03:00:00Z',activityDay:currentDay})
+  assert.equal(quiz.activityDates.length,MAX_ACTIVITY_EVENTS)
+  assert.equal(quiz.activityDates[0],currentDay)
+  const reviewDay='2026-12-31'
+  const reviewed=reduceLearning(completed,{type:'markReview',lessonId:'hello',outcome:'remembered',activityDay:reviewDay,reviewedAt:reviewDay+'T12:00:00Z',allowEarly:false})
+  assert.equal(reviewed.activityDates.length,MAX_ACTIVITY_EVENTS)
+  assert.equal(reviewed.activityDates.at(-1),reviewDay)
+  assert.deepEqual(normalizeProgress(JSON.parse(JSON.stringify(reviewed))).activityDates,reviewed.activityDates)
+})

@@ -1,99 +1,186 @@
 import assert from 'node:assert/strict'
+import { webcrypto } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { renderOfflineWorker } from './offlineBuild.ts'
+import { describeOfflineAI, renderOfflineWorker } from './offlineBuild.ts'
 
 const template = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
-const source = renderOfflineWorker(template, ['assets/app.js', 'assets/PracticePage-lazy.js', 'assets/app.css'])
+const payload = (path: string) => Buffer.from('fixture:' + path)
+const aiAssets = describeOfflineAI(payload)
+const source = renderOfflineWorker(template, ['assets/app.js', 'assets/PracticePage-lazy.js', 'assets/app.css'], aiAssets)
 const buildId = JSON.parse(source.match(/const BUILD_ID = ("[^"]+")/)![1])
+const aiId = JSON.parse(source.match(/const AI_ID = ("[^"]+")/)![1])
 
 function harness(scope: string) {
   const handlers = new Map<string, (event: any) => void>()
   const requests: string[] = []
-  const assets: string[] = []
+  const batches: string[][] = []
   const deleted: string[] = []
-  const cacheNames: string[] = []
-  let offline = false
-  const entry = new URL('index.html', scope).href
-  const cache = {
-    addAll: async (items: string[]) => { assets.push(...items) },
-    match: async (input: string | { url: string }) => (typeof input === 'string' ? input : input.url) === entry ? { shell: true } : undefined,
-    put: async () => {},
-  }
+  const contents = new Map<string, Map<string, Response>>()
   const pathname = new URL(scope).pathname
+  const cacheName = 'sign-language-planet-v5:' + buildId + ':' + pathname
+  const aiCacheName = 'sign-language-planet-ai:' + aiId + ':' + pathname
+  const legacy = 'sign-language-planet-v4:legacy:' + pathname
+  const entry = new URL('index.html', scope).href
+  let offline = false, rejectAI = false, rejectPut = false, claimed = false
+  const maps = (name: string) => {
+    if (!contents.has(name)) contents.set(name, new Map())
+    return contents.get(name)!
+  }
+  function network(url: string) {
+    requests.push(url)
+    if (offline || (rejectAI && url.includes('/ai/'))) throw new Error('offline or AI unavailable')
+    return new Response(url === entry
+      ? '<script src="' + new URL('assets/app.js', scope).pathname + '"></script><link href="/other/assets/no.css"><script src="https://outside.example/assets/no.js"></script>'
+      : payload(url.slice(scope.length)))
+  }
+  function open(name: string) {
+    const items = maps(name)
+    return {
+      addAll: async (urls: string[]) => {
+        batches.push([...urls])
+        const entries = urls.map((url) => [url, network(url)] as const)
+        for (const [url, response] of entries) items.set(url, response)
+      },
+      match: async (input: string | { url: string }) => items.get(typeof input === 'string' ? input : input.url)?.clone(),
+      put: async (input: string | { url: string }, response: Response) => {
+        if (rejectPut) throw new Error('quota')
+        items.set(typeof input === 'string' ? input : input.url, response)
+      },
+    }
+  }
   runInNewContext(source, {
-    URL,
-    Response,
+    URL, Response, Uint8Array, crypto: webcrypto,
     self: {
       registration: { scope },
       addEventListener: (name: string, listener: (event: any) => void) => handlers.set(name, listener),
       skipWaiting: async () => {},
-      clients: { claim: async () => {} },
+      clients: { claim: async () => { claimed = true } },
     },
     caches: {
-      open: async (name: string) => { cacheNames.push(name); return cache },
-      keys: async () => ['sign-language-planet-v2:' + pathname, 'sign-language-planet-v4:' + buildId + ':' + pathname, 'sign-language-planet-v2:/other/'],
-      delete: async (name: string) => { deleted.push(name) },
+      open: async (name: string) => open(name),
+      keys: async () => [...contents.keys()],
+      delete: async (name: string) => { deleted.push(name); return contents.delete(name) },
     },
-    fetch: async (request: string | { url: string }) => {
-      requests.push(typeof request === 'string' ? request : request.url)
-      if (offline) throw new Error('offline')
-      return {
-        ok: true,
-        text: async () => '<script src="' + new URL('assets/app.js', scope).pathname + '"></script><link href="/other/assets/no.css"><script src="https://outside.example/assets/no.js"></script>',
-      }
-    },
+    fetch: async (request: string | { url: string }) => network(typeof request === 'string' ? request : request.url),
   })
   async function lifecycle(name: string) {
     let waiting: Promise<unknown> | undefined
     handlers.get(name)!({ waitUntil: (promise: Promise<unknown>) => { waiting = promise } })
     await waiting
   }
-  async function navigate(url: string) {
-    let response: Promise<unknown> | undefined
-    handlers.get('fetch')!({ request: { url, method: 'GET', mode: 'navigate' }, respondWith: (promise: Promise<unknown>) => { response = promise } })
-    return response ? await response : undefined
+  async function fetchEvent(url: string, mode: string) {
+    let response: Promise<Response> | undefined
+    handlers.get('fetch')!({ request: { url, method: 'GET', mode }, respondWith: (promise: Promise<Response>) => { response = promise } })
+    return await response
   }
-  return { requests, assets, deleted, cacheNames, lifecycle, navigate, goOffline: () => { offline = true } }
+  async function message(type: string) {
+    let waiting: Promise<unknown> | undefined, result: any
+    handlers.get('message')!({
+      data: { type },
+      ports: [{ postMessage: (reply: unknown) => { result = JSON.parse(JSON.stringify(reply)) } }],
+      waitUntil: (promise: Promise<unknown>) => { waiting = promise },
+    })
+    await waiting
+    return result
+  }
+  return {
+    requests, batches, deleted, contents, lifecycle, fetchEvent, message, cacheName, aiCacheName, legacy, maps,
+    goOffline: () => { offline = true }, goOnline: () => { offline = false },
+    rejectAI: (value: boolean) => { rejectAI = value }, rejectPut: (value: boolean) => { rejectPut = value },
+    claimed: () => claimed,
+  }
 }
 
-test('offline worker precaches model, examples and hashed assets relative to Pages scope', async () => {
+test('offline curriculum installs independently of AI and uses scoped hashed assets', async () => {
   const base = 'https://example.test/sign-language-planet/'
   const h = harness(base)
+  h.rejectAI(true)
+  h.maps('sign-language-planet-v2:' + new URL(base).pathname)
+  h.maps('sign-language-planet-v2:/other/')
+  assert.deepEqual(await h.message('shell-cache-status'),{ok:true,status:{complete:false}})
   await h.lifecycle('install')
-  assert.deepEqual(h.requests, [base + 'index.html'])
-  assert.ok(h.assets.includes(base + 'assets/app.js'))
-  assert.ok(h.assets.includes(base + 'assets/PracticePage-lazy.js'))
-  assert.ok(h.assets.includes(base + 'assets/app.css'))
-  assert.ok(h.assets.includes(base + 'examples/thumbs-up.jpg'))
-  assert.ok(h.assets.includes(base + 'ai/hand_landmarker.task'))
-  assert.ok(h.assets.includes(base + 'ai/wasm/vision_wasm_internal.wasm'))
-  assert.ok(h.assets.every((url) => url.startsWith(base)))
-  assert.ok(h.cacheNames.every((name) => name === 'sign-language-planet-v4:' + buildId + ':/sign-language-planet/'))
+  assert.deepEqual(await h.message('shell-cache-status'),{ok:true,status:{complete:true}})
+  const assets = h.batches.flat()
+  assert.ok(assets.includes(base + 'assets/app.js'))
+  assert.ok(assets.includes(base + 'assets/PracticePage-lazy.js'))
+  assert.ok(assets.includes(base + 'assets/app.css'))
+  assert.ok(assets.includes(base + 'examples/thumbs-up.jpg'))
+  assert.ok(assets.every((url) => url.startsWith(base) && !url.includes('/ai/')))
+  assert.deepEqual([...h.contents.keys()].sort(), [h.cacheName, 'sign-language-planet-v2:/other/', 'sign-language-planet-v2:/sign-language-planet/'].sort())
   await h.lifecycle('activate')
   assert.deepEqual(h.deleted, ['sign-language-planet-v2:/sign-language-planet/'])
+  assert.equal(h.claimed(), true)
+  h.contents.get(h.cacheName)!.delete(base+'assets/PracticePage-lazy.js')
+  assert.deepEqual(await h.message('shell-cache-status'),{ok:true,status:{complete:false}})
   h.goOffline()
-  assert.deepEqual(await h.navigate(base + 'lessons'), { shell: true })
-  assert.equal(await h.navigate('https://example.test/other/'), undefined)
+  assert.match(await (await h.fetchEvent(base + 'lessons', 'navigate'))!.text(), /assets\/app.js/)
+  assert.equal(await h.fetchEvent('https://example.test/other/', 'navigate'), undefined)
+  assert.equal((await h.message('ai-cache-status')).status.complete, false)
+  assert.deepEqual(await h.message('prepare-ai-cache'), { ok: false })
+  assert.match(await (await h.fetchEvent(base + 'practice', 'navigate'))!.text(), /assets\/app.js/)
 })
 
-test('offline worker also supports a root installation', async () => {
+test('explicit AI preparation retries only missing variants and shares downloaded bytes across shell builds', async () => {
   const base = 'https://root.example/'
   const h = harness(base)
   await h.lifecycle('install')
-  assert.ok(h.assets.includes(base + 'assets/app.js'))
-  assert.ok(h.assets.includes(base + 'assets/PracticePage-lazy.js'))
-  assert.ok(h.assets.includes(base + 'assets/app.css'))
-  assert.ok(h.assets.includes(base + 'ai/hand_landmarker.task'))
+  await h.lifecycle('activate')
+  const model = base + aiAssets[0].path
+  const initial = await h.message('ai-cache-status')
+  assert.equal(initial.status.totalBytes, initial.status.missingBytes)
+  assert.equal(initial.status.complete, false)
+  await h.fetchEvent(model, 'same-origin')
+  assert.equal((await h.message('ai-cache-status')).status.missingBytes, initial.status.totalBytes - aiAssets[0].bytes)
+  h.rejectAI(true)
+  assert.deepEqual(await h.message('prepare-ai-cache'), { ok: false })
+  assert.equal((await h.message('ai-cache-status')).status.complete, false)
+  h.rejectAI(false)
+  const [one, two] = await Promise.all([h.message('prepare-ai-cache'), h.message('prepare-ai-cache')])
+  assert.equal(one.status.complete, true)
+  assert.deepEqual(one, two)
+  assert.deepEqual(h.batches.at(-1), aiAssets.slice(1).map((asset) => base + asset.path))
+  assert.equal(h.batches.length, 3) // shell, failed AI, one coalesced successful AI
+  assert.equal(h.contents.get(h.aiCacheName)!.size, 7)
   h.goOffline()
-  assert.deepEqual(await h.navigate(base + 'practice'), { shell: true })
+  assert.equal((await (await h.fetchEvent(model, 'same-origin'))!.text()), payload(aiAssets[0].path).toString())
+  assert.match(await (await h.fetchEvent(base + 'practice', 'navigate'))!.text(), /assets\/app.js/)
 })
 
-test('a changed lazy bundle changes the worker and cache build identity', () => {
-  const one = renderOfflineWorker(template, ['assets/PracticePage-old.js', 'assets/app.js'])
-  const same = renderOfflineWorker(template, ['assets/app.js', 'assets/PracticePage-old.js'])
-  const next = renderOfflineWorker(template, ['assets/PracticePage-new.js', 'assets/app.js'])
+test('legacy AI migration keeps exact bytes only; quota failure does not block shell or online responses', async () => {
+  const base = 'https://example.test/sign-language-planet/'
+  const h = harness(base)
+  h.maps(h.legacy).set(base + aiAssets[0].path, new Response(payload(aiAssets[0].path)))
+  h.maps(h.legacy).set(base + aiAssets[1].path, new Response(Buffer.alloc(aiAssets[1].bytes, 65)))
+  await h.lifecycle('install')
+  await h.lifecycle('activate')
+  assert.equal(h.contents.get(h.aiCacheName)!.has(base + aiAssets[0].path), true)
+  assert.equal(h.contents.get(h.aiCacheName)!.has(base + aiAssets[1].path), false)
+  assert.deepEqual(h.deleted, [h.legacy])
+  assert.equal(h.claimed(), true)
+  h.rejectPut(true)
+  assert.equal((await h.fetchEvent(base + aiAssets[1].path, 'same-origin'))!.ok, true)
+  assert.equal((await h.message('ai-cache-status')).status.complete, false)
+  const quota = harness(base)
+  quota.maps(quota.legacy).set(base + aiAssets[0].path, new Response(payload(aiAssets[0].path)))
+  await quota.lifecycle('install')
+  quota.rejectPut(true)
+  await quota.lifecycle('activate')
+  assert.equal(quota.claimed(), true)
+  assert.equal(quota.contents.has(quota.legacy), true, 'failed migration erased previous AI cache')
+  quota.goOffline()
+  assert.match(await (await quota.fetchEvent(base + 'review', 'navigate'))!.text(), /assets\/app.js/)
+})
+
+test('shell changes preserve AI identity; any AI asset change changes the package and worker identities', () => {
+  const one = renderOfflineWorker(template, ['assets/PracticePage-old.js', 'assets/app.js'], aiAssets)
+  const same = renderOfflineWorker(template, ['assets/app.js', 'assets/PracticePage-old.js'], aiAssets)
+  const next = renderOfflineWorker(template, ['assets/PracticePage-new.js', 'assets/app.js'], aiAssets)
+  const newAI = renderOfflineWorker(template, ['assets/PracticePage-new.js', 'assets/app.js'], describeOfflineAI((path) => Buffer.from('changed:' + path)))
   assert.equal(one, same)
   assert.notEqual(one.match(/const BUILD_ID = (.*)/)![1], next.match(/const BUILD_ID = (.*)/)![1])
+  assert.equal(one.match(/const AI_ID = (.*)/)![1], next.match(/const AI_ID = (.*)/)![1])
+  assert.notEqual(next.match(/const AI_ID = (.*)/)![1], newAI.match(/const AI_ID = (.*)/)![1])
+  assert.notEqual(next.match(/const BUILD_ID = (.*)/)![1], newAI.match(/const BUILD_ID = (.*)/)![1])
 })

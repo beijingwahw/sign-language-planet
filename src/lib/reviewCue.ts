@@ -1,5 +1,5 @@
-// Context cues paraphrase each existing lesson's scenario, not its hand-shape answer.
-// Keep them separate from scheduling and assessment; they are optional recall aids.
+// Context cues paraphrase existing lesson scenarios, which may contain action hints.
+// Guided recall is not an unaided production test; cues do not affect scheduling or scores.
 const CONTEXT_CUES: Readonly<Record<string, readonly string[]>> = {
   hello: ['遇到熟悉的朋友，想向对方问候。', '见到新认识的同学，想向对方问候。'],
   good: ['同学完成了一项任务，你想肯定他的努力。', '朋友取得了进步，你想送出鼓励。'],

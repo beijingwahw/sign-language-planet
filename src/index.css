@@ -691,8 +691,8 @@ select { cursor: pointer; }
 }
 
 @media (max-width: 960px) {
-  .sidebar { width: 240px; transform: translateX(-100%); transition: transform .25s; box-shadow: 15px 0 40px rgba(38, 57, 38, .1); }
-  .sidebar.is-open { transform: translateX(0); }
+  .sidebar { width: 240px; visibility: hidden; transform: translateX(-100%); transition: transform .25s; box-shadow: 15px 0 40px rgba(38, 57, 38, .1); }
+  .sidebar.is-open { visibility: visible; transform: translateX(0); }
   .sidebar-close { display: flex; position: absolute; right: 10px; top: 8px; }
   .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(31, 51, 36, .25); backdrop-filter: blur(2px); }
   .workspace { margin-left: 0; }
@@ -1308,6 +1308,9 @@ html[data-contrast='high'] .app-shell :where(.learning-steps small, .guide-welco
 .offline-card > svg:last-child { margin-left: auto; }
 .offline-card.is-ready { color: #7d9b6e; background: #edf4e5; border-color: #dce8cf; }
 .offline-card.is-ready small { color: #8fa37e; }
+.offline-ai-package { margin: 18px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.offline-ai-package h3 { font-size: 14px; }
+.offline-ai-package .button { margin: 10px 0; }
 .offline-card:hover { border-color: #b9cbaa; }
 html[data-contrast='high'] .app-shell .offline-card small { color: #36533d; }
 .hand-illustration.motion-thumb-bend.is-playing .thumb-bend-group { animation: thumb-bend var(--demo-duration, 2.5s) ease-in-out infinite; transform-origin: 95px 142px; }
@@ -1497,3 +1500,23 @@ button, a { touch-action: manipulation; }
 .backup-risk { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); line-height: 1.6; }
 .backup-risk label { display: flex; align-items: center; gap: 9px; min-height: 44px; }
 .backup-risk input { width: 18px; height: 18px; flex-shrink: 0; }
+
+.backup-goal-preview { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #eaf1e2; color: #425d47; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+
+
+.lesson-context-cue { min-width: 0; margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); background: var(--surface); }
+.lesson-context-cue > div { display: flex; align-items: flex-start; gap: 10px; }
+.lesson-context-cue > div > svg { margin-top: 2px; color: var(--primary); }
+.lesson-context-cue > div > p { min-width: 0; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.lesson-context-cue > div strong, .lesson-context-cue > div span { display: block; }
+.lesson-context-cue details { margin-top: 8px; padding-left: 28px; font-size: 12px; line-height: 1.7; }
+.lesson-context-cue summary { width: fit-content; max-width: 100%; padding: 5px 0; color: var(--primary); font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.lesson-context-cue summary:focus-visible { outline: 3px solid #a7c8a4; outline-offset: 4px; }
+.lesson-context-cue details p { margin: 6px 0; }
+.lesson-context-cue details small { display: block; color: var(--text); font-size: 11px; }
+.review-session-modal .lesson-context-cue { margin: 14px 0; }
+.review-language-scope { color: #425d47; font-size: 11px; line-height: 1.65; overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .lesson-context-cue { padding: 10px; }
+  .lesson-context-cue details { padding-left: 0; }
+}

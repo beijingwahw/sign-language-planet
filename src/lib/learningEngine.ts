@@ -1,7 +1,8 @@
+import { normalizeWeeklyGoal } from './weeklyGoal.ts'
 import { getLesson } from '../data/lessons.ts'
 import { applyReviewOutcome, createReviewEntry } from './review.ts'
 import type { ReviewResult } from './review.ts'
-import { defaultProgress } from './storage.ts'
+import { appendActivityDay, defaultProgress } from './storage.ts'
 import type { PracticeRecord, ProgressState } from './storage.ts'
 
 export type LearningEvent =
@@ -11,7 +12,7 @@ export type LearningEvent =
   | { type: 'recordPractice'; record: PracticeRecord; activityDay: string; completeLesson?: boolean }
   | { type: 'submitQuiz'; lessonId: string; answer: number; answeredAt: string; activityDay: string }
   | { type: 'markReview'; lessonId: string; outcome: ReviewResult; reviewedAt: string; activityDay: string; allowEarly: boolean }
-  | { type: 'saveNote'; lessonId: string; text: string; updatedAt: string; expectedUpdatedAt?: string | null }
+  | { type: 'saveNote'; lessonId: string; text: string; updatedAt: string; expectedUpdatedAt?: string | null; expectedNoteText?: string | null }
   | { type: 'setWeeklyGoal'; weeklyGoal: number }
   | { type: 'replace'; progress: ProgressState; expectedSnapshot?: string }
   | { type: 'reset'; expectedSnapshot?: string }
@@ -28,7 +29,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
         reviews: current.reviews[event.lessonId]
           ? current.reviews
           : { ...current.reviews, [event.lessonId]: createReviewEntry(event.completedAt) },
-        activityDates: alreadyCompleted ? current.activityDates : [...current.activityDates, event.activityDay],
+        activityDates: alreadyCompleted ? current.activityDates : appendActivityDay(current.activityDates, event.activityDay),
         lastLessonId: event.lessonId,
       }
     }
@@ -48,7 +49,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
       const next = {
         ...current,
         practices: [{ ...event.record, score: Math.max(0, Math.min(100, event.record.score)) }, ...current.practices].slice(0, 100),
-        activityDates: [...current.activityDates, event.activityDay],
+        activityDates: appendActivityDay(current.activityDates, event.activityDay),
         lastLessonId: event.record.lessonId,
       }
       // One qualified camera attempt writes both practice and course completion atomically.
@@ -76,7 +77,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
         reviews: isCorrect && !current.reviews[event.lessonId]
           ? { ...current.reviews, [event.lessonId]: createReviewEntry(event.answeredAt) }
           : current.reviews,
-        activityDates: isCorrect && !previous?.passed ? [...current.activityDates, event.activityDay] : current.activityDates,
+        activityDates: isCorrect && !previous?.passed ? appendActivityDay(current.activityDates, event.activityDay) : current.activityDates,
         lastLessonId: event.lessonId,
       }
     }
@@ -88,7 +89,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
       return {
         ...current,
         reviews: { ...current.reviews, [event.lessonId]: next },
-        activityDates: [...current.activityDates, event.activityDay],
+        activityDates: appendActivityDay(current.activityDates, event.activityDay),
         lastLessonId: event.lessonId,
       }
     }
@@ -102,7 +103,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
     }
     case 'setWeeklyGoal': {
       if (!Number.isFinite(event.weeklyGoal)) return current
-      return { ...current, weeklyGoal: Math.max(1, Math.min(14, Math.round(event.weeklyGoal))) }
+      return { ...current, weeklyGoal: normalizeWeeklyGoal(event.weeklyGoal) }
     }
     case 'replace':
       return event.progress

@@ -15,6 +15,10 @@ const requiredFiles = [
   'public/ai/hand_landmarker.task',
   'public/ai/wasm/vision_wasm_internal.js',
   'public/ai/wasm/vision_wasm_internal.wasm',
+  'public/ai/wasm/vision_wasm_nosimd_internal.js',
+  'public/ai/wasm/vision_wasm_nosimd_internal.wasm',
+  'public/ai/wasm/vision_wasm_module_internal.js',
+  'public/ai/wasm/vision_wasm_module_internal.wasm',
   'src/data/lessons.ts',
   'src/components/AppErrorBoundary.tsx',
 ]
@@ -46,9 +50,8 @@ else fail('all external lesson references must use HTTPS')
 
 const sw = readFileSync(resolve(root, 'public/sw.js'), 'utf8')
 const offline = readFileSync(resolve(root, 'src/lib/offline.ts'), 'utf8')
-const cacheNames = [...new Set([...sw.matchAll(/sign-language-planet-v\d+/g), ...offline.matchAll(/sign-language-planet-v\d+/g)].map((match) => match[0]))]
-if (cacheNames.length === 1) pass(`offline cache version is consistent (${cacheNames[0]})`)
-else fail(`offline cache versions do not match: ${cacheNames.join(', ')}`)
+if (sw.includes("'shell-cache-status'") && offline.includes("'shell-cache-status'") && sw.includes('const CACHE_NAME = `sign-language-planet-v')) pass('offline readiness is queried from the controlling worker')
+else fail('offline shell readiness protocol or versioned cache is missing')
 
 const html = readFileSync(resolve(root, 'index.html'), 'utf8')
 if (html.includes('rel="manifest"') && html.includes('apple-touch-icon') && html.includes('meta name="description"')) pass('index includes PWA metadata')

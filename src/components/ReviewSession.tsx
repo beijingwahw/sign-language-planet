@@ -6,6 +6,7 @@ import type { Lesson } from '../data/lessons'
 import type { ReviewEntry, ReviewResult } from '../lib/review'
 import { getReviewCue } from '../lib/reviewCue'
 import HandIllustration from './HandIllustration'
+import LessonContextCue from './LessonContextCue'
 import Modal from './Modal'
 
 interface ReviewSessionProps {
@@ -44,13 +45,13 @@ export default function ReviewSession({ lesson, entry, early, submitting, onClos
           <div className={`review-recall-prompt theme-${lesson.theme}`}>
             <span className="review-recall-icon"><BookOpenCheck size={25} /></span>
             <div className="review-cue-content" aria-live="polite">
-              {cue.context && <p className="review-cue-context"><strong>想象这个情境</strong><span>{cue.context}</span></p>}
+              {cue.context && <p className="review-cue-context"><strong>情境提示 · 辅助回忆</strong><span>{cue.context}</span></p>}
               <h3 ref={phaseHeading} tabIndex={-1}>“{lesson.title}”怎么做？</h3>
-              <p>先不看答案，在脑中回忆动作，再自然地试做一次。想不起来也没关系。</p>
+              <p>先不看示范，可以在心里回忆，也可以轻松试做一次，不需要摄像头。想不起来就直接看示范。</p>
             </div>
             {cue.total > 1 && <div className="review-cue-controls" role="group" aria-label="选择回忆提示">
               <button type="button" className="button button-secondary" onClick={() => setCueIndex((index) => getReviewCue(lesson.id, index + 1).index)}>换个提示</button>
-              <button type="button" className="text-button" aria-pressed={cue.context === null} onClick={() => setCueIndex(0)}>直接回忆</button>
+              <button type="button" className="text-button" aria-pressed={cue.context === null} onClick={() => setCueIndex(0)}>不加情境提示</button>
             </div>}
             <ul>
               <li>手放在什么位置？</li>
@@ -75,7 +76,8 @@ export default function ReviewSession({ lesson, entry, early, submitting, onClos
           </div>
           <p className="review-current-step" aria-live="polite">{lesson.steps[step].description}</p>
           <p className="review-session-motion-note">{lesson.motion && !allowsAnimation ? '已减少动画，可点击步骤逐项对照。' : '慢慢对照，不需要追求动作幅度或速度。'}</p>
-          <div className="review-self-rating"><h3>这次复习感觉怎么样？</h3><p>按自己的真实感受选择。自评只调整你的复习计划，不是 AI 对记忆能力的判断。</p></div>
+          <LessonContextCue lesson={lesson} />
+          <div className="review-self-rating"><h3>这次复习感觉怎么样？</h3><p>按自己的真实感受选择。课程名称或情境可能提供线索，这不是独立无提示测验；自评只调整复习计划，不是 AI 对记忆或交流能力的判断。</p></div>
           <div className="review-session-actions">
             <button className="button button-secondary" onClick={() => setShowAnswer(false)}><ChevronLeft size={16} />再试一次</button>
             <button className="button button-quiet" disabled={submitting} onClick={() => onOutcome('again')}><RotateCcw size={15} />还需巩固</button>

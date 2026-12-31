@@ -48,25 +48,53 @@ export function removeNoteDraft(lessonId: string, expected?: NoteDraft | null): 
   }
 }
 
-function draftKeys(): string[] {
+export type NoteDraftSnapshot = ReadonlyArray<readonly [key: string, raw: string]>
+
+export function captureNoteDraftSnapshot(): NoteDraftSnapshot | null {
   try {
-    return Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index))
-      .filter((key): key is string => key?.startsWith(DRAFT_PREFIX) ?? false)
+    const entries: Array<readonly [string, string]> = []
+    for (let index=0; index<localStorage.length; index++) {
+      const key=localStorage.key(index)
+      if (!key?.startsWith(DRAFT_PREFIX)) continue
+      const raw=localStorage.getItem(key)
+      if (raw === null) return null
+      entries.push([key,raw])
+    }
+    return entries.sort(([a],[b])=>a.localeCompare(b))
   } catch {
-    return []
+    return null
   }
 }
 
-export function hasNoteDrafts(): boolean {
-  return draftKeys().length > 0
+export function noteDraftSnapshotMatches(expected: NoteDraftSnapshot, current: NoteDraftSnapshot | null): boolean {
+  return current !== null && expected.length===current.length
+    && expected.every(([key,raw],index)=>current[index][0]===key && current[index][1]===raw)
 }
 
-export function clearNoteDrafts(): void {
-  for (const key of draftKeys()) {
+export function hasNoteDrafts(): boolean {
+  return (captureNoteDraftSnapshot()?.length ?? 0) > 0
+}
+
+export interface DraftCleanupResult {
+  removed: number
+  remaining: number | null
+  complete: boolean
+}
+
+// Clear only drafts included in the learner's confirmation. Removal still
+// requires read-back verification; a quota/security failure or a newer draft
+// is a partial outcome, never a claim that all local data was erased.
+export function clearNoteDrafts(expected: NoteDraftSnapshot): DraftCleanupResult {
+  let removed=0
+  for (const [key,raw] of expected) {
     try {
+      if (localStorage.getItem(key)!==raw) continue
       localStorage.removeItem(key)
+      if (localStorage.getItem(key)===null) removed++
     } catch {
       continue
     }
   }
+  const remaining=captureNoteDraftSnapshot()?.length ?? null
+  return {removed,remaining,complete:remaining===0}
 }

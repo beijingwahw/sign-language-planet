@@ -1,3 +1,6 @@
+import { isCalendarDay } from './activityCalendar.ts'
+export { localDay } from './activityCalendar.ts'
+import { DEFAULT_WEEKLY_GOAL, normalizeWeeklyGoal } from './weeklyGoal.ts'
 import { LESSONS } from '../data/lessons.ts'
 import { createReviewEntry } from './review.ts'
 import type { ReviewEntry, ReviewLevel } from './review.ts'
@@ -37,12 +40,12 @@ export interface ProgressState {
 }
 
 export const STORAGE_KEY = 'sign-language-planet.progress.v1'
+export const MAX_ACTIVITY_EVENTS = 500
 
-export function localDay(date = new Date()): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+// Activity dates represent individual learning events, not a set of days.
+// Apply the existing storage retention limit at the moment an event is added.
+export function appendActivityDay(dates: readonly string[], day: string): string[] {
+  return (isCalendarDay(day) ? [...dates, day] : [...dates]).slice(-MAX_ACTIVITY_EVENTS)
 }
 
 export function defaultProgress(): ProgressState {
@@ -56,7 +59,7 @@ export function defaultProgress(): ProgressState {
     notes: {},
     activityDates: [],
     lastLessonId: 'hello',
-    weeklyGoal: 4,
+    weeklyGoal: DEFAULT_WEEKLY_GOAL,
   }
 }
 
@@ -175,14 +178,12 @@ export function normalizeProgress(input: unknown): ProgressState {
     reviews: loadReviews(value.reviews, lessonIds, completedAt, quizResults),
     notes: loadNotes(value.notes, lessonIds),
     activityDates: Array.isArray(value.activityDates)
-      ? value.activityDates.filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)).slice(-500)
+      ? value.activityDates.filter(isCalendarDay).slice(-MAX_ACTIVITY_EVENTS)
       : [],
     lastLessonId: typeof value.lastLessonId === 'string' && lessonIds.has(value.lastLessonId)
       ? value.lastLessonId
       : 'hello',
-    weeklyGoal: typeof value.weeklyGoal === 'number'
-      ? Math.max(1, Math.min(14, Math.round(value.weeklyGoal)))
-      : 4,
+    weeklyGoal: normalizeWeeklyGoal(value.weeklyGoal),
   }
 }
 

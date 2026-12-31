@@ -35,8 +35,10 @@ export function transactProgress(
   const previous=state.progress
   if ((event?.type === 'replace' || event?.type === 'reset') && event.expectedSnapshot !== undefined
     && event.expectedSnapshot !== JSON.stringify(previous)) return { state, persisted:false, previous }
-  if (event?.type === 'saveNote' && event.expectedUpdatedAt !== undefined
-    && event.expectedUpdatedAt !== (state.progress.notes[event.lessonId]?.updatedAt ?? null)) {
+  if (event?.type === 'saveNote' && (
+    (event.expectedUpdatedAt !== undefined && event.expectedUpdatedAt !== (state.progress.notes[event.lessonId]?.updatedAt ?? null))
+    || (event.expectedNoteText !== undefined && event.expectedNoteText !== (state.progress.notes[event.lessonId]?.text ?? null))
+  )) {
     return { state, persisted:false, previous }
   }
 

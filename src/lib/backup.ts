@@ -1,3 +1,4 @@
+import { DEFAULT_WEEKLY_GOAL } from './weeklyGoal.ts'
 import { normalizeProgress } from './storage.ts'
 import type { ProgressState } from './storage.ts'
 
@@ -43,7 +44,7 @@ function equalJson(a:unknown,b:unknown):boolean {
 export function hasLearnerData(progress:ProgressState):boolean {
   return ARRAY_FIELDS.some(field=>progress[field].length>0)
     || OBJECT_FIELDS.some(field=>Object.keys(progress[field]).length>0)
-    || progress.lastLessonId !== 'hello' || progress.weeklyGoal !== 4
+    || progress.lastLessonId !== 'hello' || progress.weeklyGoal !== DEFAULT_WEEKLY_GOAL
 }
 
 export function parseProgressBackup(text: string): BackupPreview {

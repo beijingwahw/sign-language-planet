@@ -42,9 +42,11 @@ function errorReason(error: unknown): string {
 }
 
 function modelError(error: unknown): Error {
-  const message = /Unable to open zip|Failed to fetch|Load failed/i.test(errorReason(error))
-    ? '本地手形模型文件缺失或无法读取，请检查 AI 文件后重试'
-    : '本地手形模型初始化失败，请重试；也可以先通过课程示范学习'
+  const message = !navigator.onLine
+    ? '当前离线，AI 资源可能尚未下载。可先学习课程示范，联网后在“离线学习”中准备 AI 资源包。'
+    : /Unable to open zip|Failed to fetch|Load failed/i.test(errorReason(error))
+      ? '本地手形模型文件缺失或无法读取，请检查 AI 文件后重试'
+      : '本地手形模型初始化失败，请重试；也可以先通过课程示范学习'
   const failure = new Error(message, { cause: error })
   failure.name = 'HandModelError'
   return failure

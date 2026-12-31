@@ -110,3 +110,18 @@ test('destructive confirmation cannot overwrite a learner snapshot changed after
   assert.equal(io.read().progress.notes.hello.text,'notes')
   assert.equal(transactProgress(reset.state,{type:'reset',expectedSnapshot:JSON.stringify(reset.state.progress)},io).persisted,true)
 })
+
+test('a note delete preview remains bound to the original text and timestamp', () => {
+  const io=fixture()
+  const a=transactProgress(startProgressTransaction(io.read()),note,io).state
+  const identity={expectedUpdatedAt:note.updatedAt,expectedNoteText:note.text}
+  // Another tab edits the note, even reusing the same timestamp. The open
+  // delete preview must not pick up the new identity on storage refresh.
+  const b=transactProgress(a,{...note,text:'new note',...identity},io).state
+  const staleDelete=transactProgress(b,{type:'saveNote',lessonId:'hello',text:'',updatedAt:'2026-12-28T11:00:00Z',...identity},io)
+  assert.equal(staleDelete.persisted,false)
+  assert.equal(io.read().progress.notes.hello.text,'new note')
+  const accepted=transactProgress(staleDelete.state,{type:'saveNote',lessonId:'hello',text:'',updatedAt:'2026-12-28T11:00:00Z',expectedUpdatedAt:note.updatedAt,expectedNoteText:'new note'},io)
+  assert.equal(accepted.persisted,true)
+  assert.equal(io.read().progress.notes.hello,undefined)
+})

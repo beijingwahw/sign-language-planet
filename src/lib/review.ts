@@ -1,3 +1,5 @@
+import { localDay } from './activityCalendar.ts'
+
 export type ReviewResult = 'again' | 'remembered'
 export type ReviewLevel = 0 | 1 | 2 | 3 | 4
 
@@ -11,13 +13,6 @@ export interface ReviewEntry {
 
 export const REVIEW_INTERVALS = [1, 3, 7, 14, 30] as const
 export const REVIEW_LEVELS = ['初次学习', '开始熟悉', '持续巩固', '较为熟悉', '长期保持'] as const
-
-function dateKey(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 function addDays(from: string, days: number): string {
   const date = new Date(from)
@@ -34,13 +29,13 @@ export function createReviewEntry(learnedAt: string): ReviewEntry {
 }
 
 export function isReviewedToday(lastReviewedAt: string | undefined, now: Date): boolean {
-  return Boolean(lastReviewedAt && Number.isFinite(Date.parse(lastReviewedAt)) && dateKey(new Date(lastReviewedAt)) === dateKey(now))
+  return Boolean(lastReviewedAt && Number.isFinite(Date.parse(lastReviewedAt)) && localDay(new Date(lastReviewedAt)) === localDay(now))
 }
 
 export function isReviewDue(entry: ReviewEntry, now: Date): boolean {
   return Number.isFinite(Date.parse(entry.dueDate))
     && Number.isFinite(now.getTime())
-    && dateKey(new Date(entry.dueDate)) <= dateKey(now)
+    && localDay(new Date(entry.dueDate)) <= localDay(now)
     && !isReviewedToday(entry.lastReviewedAt, now)
 }
 

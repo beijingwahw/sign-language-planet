@@ -27,7 +27,7 @@ export default function StepRecall({ lesson }: StepRecallProps) {
       ) : state.phase === 'recall' ? (
         <>
           <h3 ref={headingRef} tabIndex={-1}>试着想起这一步</h3>
-          <p>先在心里回想或自己做出“{lesson.title}”的第 {state.stepIndex + 1} 步。准备好后再看答案；想不起来也没关系。</p>
+          <p>先在心里回想或自己做出“{lesson.title}”的第 {state.stepIndex + 1} 步。不需要摄像头，准备好后再看答案；也可以直接揭示，不必勉强。</p>
           <button type="button" className="button button-primary button-full" onClick={() => dispatch({ type: 'reveal' })}>揭示这一步</button>
         </>
       ) : (

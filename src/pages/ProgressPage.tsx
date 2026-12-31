@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Award,
@@ -25,12 +25,12 @@ import ProgressBackup from '../components/ProgressBackup'
 import { EmptyState, PageHeading, ProgressRing } from '../components/Ui'
 import { useLearning } from '../context/learning-context'
 import { getLesson, LESSONS } from '../data/lessons'
-import { hasNoteDrafts } from '../lib/noteDrafts'
+import { captureNoteDraftSnapshot, hasNoteDrafts } from '../lib/noteDrafts'
+import type { NoteDraftSnapshot } from '../lib/noteDrafts'
+import { hasLearnerData } from '../lib/backup'
 import { buildPracticeCsv } from '../lib/practiceCsv'
 import { localDay } from '../lib/storage'
-import { useToday } from '../hooks/useToday'
-
-const DAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
+import { WEEKLY_GOAL_OPTIONS } from '../lib/weeklyGoal'
 const PRACTICE_SOURCE_FILTERS = [
   { value: 'all', label: '全部方式' },
   { value: 'camera', label: '摄像头练习' },
@@ -47,19 +47,44 @@ export default function ProgressPage() {
   const [resetError, setResetError] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [resetSnapshot, setResetSnapshot] = useState<string | null>(null)
+  const [resetDraftSnapshot, setResetDraftSnapshot] = useState<NoteDraftSnapshot | null>(null)
+  const [resetNotice, setResetNotice] = useState<string | null>(null)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
   const [hasDrafts, setHasDrafts] = useState(hasNoteDrafts)
-  const today = useToday()
+  useEffect(() => {
+    const refresh=()=>setHasDrafts(hasNoteDrafts())
+    window.addEventListener('storage',refresh)
+    window.addEventListener('focus',refresh)
+    return ()=>{window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh)}
+  }, [])
+  function openReset() {
+    setResetError(false)
+    setResetNotice(null)
+    setResetSnapshot(JSON.stringify(progress))
+    setResetDraftSnapshot(captureNoteDraftSnapshot())
+    setShowReset(true)
+  }
+  async function confirmReset() {
+    if (resetSnapshot===null || resetDraftSnapshot===null || resetting) {
+      setResetError(true)
+      return
+    }
+    setResetting(true)
+    const result=await resetProgress(resetSnapshot,resetDraftSnapshot)
+    setResetting(false)
+    if (!result.progressCleared) { setResetError(true); return }
+    const cleanup=result.draftCleanup
+    const remaining=cleanup?.remaining ?? null
+    setHasDrafts(remaining===null || remaining>0)
+    setResetNotice(cleanup?.complete ? '学习记录、学习目标与草稿已清除。'
+      : remaining===null ? '学习记录及目标已清除，但无法确认是否仍有草稿，请重试或核对。'
+      : `学习记录及目标已清除，但仍有 ${remaining} 条草稿未能清除，可重新确认后再处理。`)
+    setShowReset(false)
+  }
   const showFavorites = params.get('tab') === 'favorites'
   const completedLessons = LESSONS.filter((lesson) => progress.completed.includes(lesson.id))
   const favoriteLessons = LESSONS.filter((lesson) => progress.favorites.includes(lesson.id))
-  const todayIndex = (today.getDay() + 6) % 7
-  const days = DAY_LABELS.map((label, index) => {
-    const date = new Date(today)
-    date.setDate(date.getDate() - todayIndex + index)
-    const key = localDay(date)
-    return { label, key, count: progress.activityDates.filter((day) => day === key).length }
-  })
+  const { todayIndex, days, futureCount } = stats.calendar
   const maxActivity = Math.max(1, ...days.map((day) => day.count))
   const requestedSource = params.get('practiceSource')
   const practiceSource: PracticeSourceFilter = PRACTICE_SOURCE_FILTERS.some((filter) => filter.value === requestedSource)
@@ -114,7 +139,7 @@ export default function ProgressPage() {
 
       <div className="progress-overview-grid">
         <section className="card weekly-activity-card">
-          <div className="section-header"><div><p className="eyebrow">近一周</p><h2>学习的小小足迹</h2></div><span className="icon-tile"><BarChart3 size={20} /></span></div>
+          <div className="section-header"><div><p className="eyebrow">本周 · 周一至周日</p><h2>学习的小小足迹</h2></div><span className="icon-tile"><BarChart3 size={20} /></span></div>
           {progress.activityDates.length === 0 ? (
             <div className="chart-empty"><CalendarDays size={30} /><p>完成一节课或一次 AI 练习后，<br />这里会留下你的学习足迹。</p><Link to="/lessons" className="text-link">开始学习<ArrowRight size={16} /></Link></div>
           ) : (
@@ -125,13 +150,14 @@ export default function ProgressPage() {
             </div>
           )}
           <div className="chart-caption"><span><i className="legend-dot" />学习活动次数</span><span>本周共 {stats.weekCount} 次</span></div>
+          {futureCount > 0 && <p className="muted-copy">有 {futureCount} 次活动日期晚于今天，原日期仍保留，暂不计入当前足迹或目标。</p>}
         </section>
         <section className="card weekly-goal-panel">
           <span className="icon-tile icon-tile-peach"><CalendarDays size={21} /></span>
           <p className="eyebrow">为自己定个小目标</p><h2>本周学习计划</h2>
           <div className="weekly-goal-progress"><ProgressRing value={stats.weekCount / progress.weeklyGoal * 100} /><div><strong>{stats.weekCount}<small> / {progress.weeklyGoal} 次</small></strong><p>{stats.weekCount >= progress.weeklyGoal ? '目标达成，为自己鼓掌吧' : '每一次练习，都离目标更近一点'}</p></div></div>
-          <label className="goal-select-label">每周学习目标<select value={progress.weeklyGoal} onChange={(event) => setWeeklyGoal(Number(event.target.value))}><option value={2}>轻松一点 · 2 次</option><option value={4}>保持节奏 · 4 次</option><option value={6}>积极练习 · 6 次</option><option value={8}>挑战自己 · 8 次</option></select></label>
-          <p className="muted-copy">目标包含课程完成、首次自测通过、复习和成功的 AI 练习。</p>
+          <label className="goal-select-label">每周学习目标<select value={progress.weeklyGoal} onChange={(event) => setWeeklyGoal(Number(event.target.value))}>{WEEKLY_GOAL_OPTIONS.map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>
+          <p className="muted-copy">目标包含课程完成、首次自测通过、复习和成功的 AI 练习。学习足迹保留最近 500 次活动，同一天的多次活动分别计数。</p>
         </section>
       </div>
 
@@ -170,7 +196,7 @@ export default function ProgressPage() {
             <div className="quiz-progress-line"><CheckCircle2 size={16} /><span>理解自测</span><strong>{Object.values(progress.quizResults).filter((result) => result.passed).length} / {LESSONS.length}</strong></div>
             <Link to="/review" className="quiz-progress-line review-progress-line"><CalendarCheck size={16} /><span>复习计划</span><strong>{stats.reviewCount} 次<ChevronRight size={14} /></strong></Link>
           </section>
-          <section className="card data-control-card"><ShieldCheck size={24} /><h3>你的记录，你做主</h3><p>学习数据只保存在当前浏览器，不上传到服务器。</p><ProgressBackup /><button className="text-button danger-text" onClick={() => { setResetError(false); setResetSnapshot(JSON.stringify(progress)); setShowReset(true) }} disabled={progress.activityDates.length === 0 && progress.favorites.length === 0 && Object.keys(progress.quizResults).length === 0 && Object.keys(progress.reviews).length === 0 && Object.keys(progress.notes).length === 0 && !hasDrafts}><Trash2 size={15} />清除全部学习记录</button></section>
+          <section className="card data-control-card"><ShieldCheck size={24} /><h3>你的记录，你做主</h3><p>学习数据只保存在当前浏览器，不上传到服务器。</p><ProgressBackup />{resetNotice && <p className="backup-notice" role="status">{resetNotice}</p>}<button className="text-button danger-text" onClick={openReset} disabled={!hasLearnerData(progress) && !hasDrafts}><Trash2 size={15} />清除全部学习记录</button></section>
         </aside>
       </div>
 
@@ -179,7 +205,7 @@ export default function ProgressPage() {
         {favoriteLessons.length ? <div className="favorite-lesson-list">{favoriteLessons.map((lesson) => <Link to={`/lesson/${lesson.id}`} key={lesson.id} className={`favorite-lesson theme-${lesson.theme}`}><HandIllustration shape={lesson.shape} /><span><strong>{lesson.title}</strong><small>{lesson.category} · {lesson.duration} 分钟</small></span><ChevronRight size={18} /></Link>)}</div> : <div className="favorites-empty"><Bookmark size={24} /><p>点击课程上的收藏图标，把感兴趣的内容留在这里。</p><Link to="/lessons" className="text-link">去发现课程<ArrowRight size={16} /></Link></div>}
       </section>
 
-      {showReset && <Modal title="清除学习记录？" onClose={() => setShowReset(false)}><div className="modal-feature-icon warning-icon"><RotateCcw size={26} /></div><p className="modal-description">将删除本浏览器中的课程进度、收藏、练习记录、复习计划、学习笔记、未保存草稿与学习目标。这个操作无法撤销，但不会影响任何摄像头权限。</p>{resetError && <p className="backup-notice error" role="alert">清除未写入本机，或确认期间记录已更新；现有记录和草稿已保留。可取消后重新确认。</p>}<div className="modal-actions"><button className="button button-secondary" onClick={() => setShowReset(false)}>保留记录</button><button className="button button-danger" disabled={resetting} onClick={async () => { setResetting(true); const cleared = resetSnapshot !== null && await resetProgress(resetSnapshot); setResetting(false); if (!cleared) { setResetError(true); return } setHasDrafts(false); setShowReset(false) }}><Trash2 size={17} />确认清除</button></div></Modal>}
+      {showReset && <Modal title="清除学习记录？" onClose={() => setShowReset(false)}><div className="modal-feature-icon warning-icon"><RotateCcw size={26} /></div><p className="modal-description">将删除本浏览器中的课程进度、收藏、练习记录、复习计划、学习笔记、未保存草稿与学习目标。这个操作无法撤销，但不会影响任何摄像头权限。</p>{resetError && <p className="backup-notice error" role="alert">清除未写入本机，或确认期间记录/草稿已更新；现有记录和草稿已保留。可取消后重新确认。</p>}<div className="modal-actions"><button className="button button-secondary" onClick={() => setShowReset(false)}>保留记录</button><button className="button button-danger" disabled={resetting} onClick={confirmReset}><Trash2 size={17} />确认清除</button></div></Modal>}
     </div>
   )
 }

@@ -64,11 +64,16 @@
 
 ### 独立浏览器验收入口
 
-执行 `npm run build` 后，可在已安装 Playwright 和对应 Chromium 的开发/测试环境运行 `npm run smoke:browser`。Playwright 是可选测试工具，不增加应用运行依赖；可在临时测试环境安装，浏览器未安装时命令以非零状态明确报告未验证。脚本仅在同一 runner 的 127.0.0.1 启动 Pages-like 生产产物 server，记录 SW 控制耗时、可观测响应字节与 AI 请求，在首次进入练习室前断网、运行实际示例并检查个人记录不变，最后检查 320 px 回忆流程焦点和横向溢出。响应体字节不是网络计费量，无法取得大小的请求单独计数；不等价于真实 Pages HTTPS、实体相机或辅助技术认证。当前环境缺少 Chromium 可执行文件，未通过真实浏览器脚本，不能据此改变 AI 缓存策略。
+执行 `npm run build` 后，可在已安装 Playwright 和对应 Chromium 的开发/测试环境运行 `npm run smoke:browser`。Playwright 是可选测试工具，不增加应用运行依赖；可在临时测试环境安装，浏览器未安装时命令以非零状态明确报告未验证。脚本仅在同一 runner 的 127.0.0.1 启动 Pages-like 生产产物 server，记录 SW 控制耗时、可观测响应字节与 AI 请求，在首次进入练习室前断网、运行实际示例并检查个人记录不变，最后检查 320 px 回忆流程焦点和横向溢出。响应体字节不是网络计费量，无法取得大小的请求单独计数；不等价于真实 Pages HTTPS、实体相机或辅助技术认证。本地环境缺少 Chromium 可执行文件；已有托管 Chrome 的历史实测见下。任何新的缓存策略或学习交互都需在对应新版本重复验证。
 
-### 手动托管浏览器验证（尚未运行）
+### 手动托管浏览器验证与历史结果
 
-独立工作流 `.github/workflows/browser-smoke.yml` 仅响应手动 `workflow_dispatch`；在 GitHub 托管 `ubuntu-24.04` runner 上打印实际预装 Chrome 版本，临时安装固定版本 Playwright 1.62.1 作为驱动，使用其 Chrome channel。它无发布或 Pages 权限、不改常规 CI、不使用账户或学习者资料；仅在 runner 回环地址测试生产产物。Ubuntu 标签固定操作系统而非不可变浏览器版本；Playwright 与实际 Chrome 的兼容性仍需首次运行确认。参见[官方 runner 镜像软件清单](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)及[Playwright 浏览器说明](https://playwright.dev/docs/browsers)。本地仅校验工作流结构和脚本，尚未推送或触发该工作流。
+独立工作流 `.github/workflows/browser-smoke.yml` 仅响应手动 `workflow_dispatch`；在 GitHub 托管 `ubuntu-24.04` runner 上打印实际预装 Chrome 版本，临时安装固定版本 Playwright 1.62.1 作为驱动，使用其 Chrome channel。它无发布或 Pages 权限、不改常规 CI、不使用账户或学习者资料；仅在 runner 回环地址测试生产产物。Ubuntu 标签固定操作系统而非不可变浏览器版本；每次运行记录实际 Chrome 版本。参见[官方 runner 镜像软件清单](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)及[Playwright 浏览器说明](https://playwright.dev/docs/browsers)。已发布版本的两次重要真实验收如下；当前本地候选尚未进行托管 Chrome 测试。
+
+| 精确发布版本与运行 | 观察 | 局限 |
+| --- | --- | --- |
+| [`a91d8c8` · manual #2](https://github.com/beijingwahw/sign-language-planet/actions/runs/52501030441) | Chrome 158.0.8127.88；冷启动 1110 ms，响应体 49,675,915 字节；正常关闭首访引导，断网深链及真实官方示例 93 分、个人记录不变。窄屏 `getByRole('heading', { name: '试着想起这一步' }).waitFor()` 等待 30s 超时，定位到隐藏 h3，因此整体失败。 | 无法仅据此确定隐藏节点的 CSS 根因。 |
+| [`349f9ca` · manual #3](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726584314) | CSS 历史缺失恢复后，同一 smoke 全部通过，Chrome 158.0.8127.88；冷启动 2289 ms、响应体 49,778,941 字节；真实离线示例 93 分且个人记录不变；320 px 横向宽度及回忆 Enter/Tab 焦点通过，捕获 pageErrors=0。对应 [CI #27](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726485686) 成功，[Pages #5](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726485694) 构建成功、部署设置未启用导致 404。 | 回环地址与合成示例，不是 Pages HTTPS、关闭 drawer/resize 验收、屏幕阅读器、实体摄像头、CSL 语言审核或学习效果。 |
 
 ### 中国自然手语与人本评价的研究补充
 
@@ -76,3 +81,32 @@
 - [Tang & Piper，CHI 2026，Reimagining Sign Language Technologies，DOI 10.1145/3772318.3790624](https://doi.org/10.1145/3772318.3790624)：[作者全文](https://xinrutang.github.io/file/CHI26-Deaf/CHI26-Deaf.pdf)访谈 13 名中国聋人内容创作者，分析手语、文字、图像及文化语境共同参与意义建构的实践。这里的设计推论是保留多模态、明确语言变体并由聋人社群共同验证资料，而非虚构新手势或统一所有表达。访谈不是本项目课程效果的实验证据。
 
 新的论文支持现有证据门槛：在得到真实用户理解和社群验证以前，不扩大连续手语翻译、语法纠正、自动等级或语言认证功能。
+
+## 2026-12-30 离线资源的真实浏览器证据与后续候选
+
+已发布的 CSS 历史缺失恢复版 `349f9ca` 在 [手动 Chrome smoke #3](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726584314) 实际使用 Chrome 158.0.8127.88 并成功：首次访问 2289 ms 取得 SW 控制、可观测响应体 49,778,941 字节（未知大小请求 0），首次离线深链练习页正常挂载、官方示例的真实 MediaPipe 推理未改变个人记录，320 CSS px 回忆键盘流程通过。冷安装的七项模型/WASM 资源共 48,488,701 字节。响应体是浏览器报告的资源字节，不等于网络传输计费、磁盘占用或用户设备统计；该运行也不是实体摄像头、屏幕阅读器、真实 Pages 或学习效果验收。
+
+据此，本地候选将自动课程缓存与可选 AI 资源包分离；首次课程安装不再要求完整 AI 包。联网 AI 仍按需读取并缓存，用户可以经离线学习界面主动下载完整包；保留标准、非 SIMD、模块 WASM 三种变体和模型，缓存内容版本独立于应用 shell，旧 v4 下载仅将字节哈希符合当前产物的资源迁入新缓存，若迁移失败保留旧缓存。下载失败、AI 尚未缓存或设备不支持时，非 AI 学习不应被阻塞；“资源已下载”不保证模型在设备上运行成功。没有删减资产或启用 Worker。
+
+本地 SW 行为测试覆盖子路径、shell 无 AI 下载、AI 不可用/配额异常、完整包下载、缺项重试、并发合并、旧缓存内容验证、版本隔离；产物 7 个 AI 文件（48,488,701 字节）及 3 个 hashed app bundle 与生成清单逐项核对。下一次真实 Chrome 验收需验证新版首次冷安装无 AI 请求、首次离线练习可通过非 AI 课程入口恢复、主动完整下载后离线示例确实运行且不写入个人成绩，保留 320 px 键盘流程；旧版的测量不能代替新版结果。另需在真实浏览器执行旧 v4 → 新版迁移、缓存容量受限和多浏览器测试，确认未丢学习记录或旧下载；本地模拟不是该实测。
+
+### 新一轮 CSL 具身学习与诊断研究
+
+- [Zhao 等，CHI 2026 Interactive Demos，ArtfulSign（DOI 10.1145/3772363.3799131）](https://doi.org/10.1145/3772363.3799131)：[作者机构介绍](https://sec.buu.edu.cn/art/2026/2/20/art_12388_822830.html)了以语义讲解、轻量情境、本机识别和重复练习相结合的中文手语学习原型。本次未能直接打开 ACM 全文；它是 Interactive Demo，不是证明长期学习成效的受控实验。项目据此将**既有**课程的使用情境、提示和来源/审核状态带入独立 AI 练习入口及复习揭示后的对照阶段；回忆阶段不提前展示答案，原有自评/成绩/调度不变，不增加未经证实的手势。
+- [NationalCSL-DP，Scientific Data (2025)，DOI 10.1038/s41597-025-04986-x](https://doi.org/10.1038/s41597-025-04986-x)：出版机构索引描述面向孤立词级识别的双视角语料，涵盖 6,707 词项。全篇页面本次受访问限制；数据规模与识别基准不证明地区变体、自然交流或教学正确性，不授权本项目导入媒体或形成评分规则。
+- [Ye 等，WSLP 2026，DOI 10.18653/2026.wslp-1.24](https://aclanthology.org/2026.wslp-1.24/)：发布摘要的 150 个孤立词、四个视频多模态模型的遮挡对照显示手部局部细节对准确率的方向性影响，但预设对照的 95% 区间跨零且部分模型表现接近下限。它强调技术指标需要诊断控制条件，不支持把单手关键点或模型匹配度解释为语言理解或真实交流。项目继续保留已有观察条件、反馈与记录资格分离，不扩大自动语言评价。
+
+### 实时反馈的非视觉通知边界
+
+参考 [WCAG 2.2 4.1.3 Status Messages](https://www.w3.org/TR/WCAG22/#status-messages)，视觉反馈卡的连续帧分数、保持进度和各手指状态继续可读取，但不应构成每帧变化的整块 live region。当前候选独立提供语义状态通知：保持/调整省略连续变化的数字；短暂画面波动须稳定 450 ms 才更新通知；相机操作状态、一次性照片/示例结果、匹配完成及保存回执即时更新。纯测试验证文字分类与数字变化不引发不同消息，实际浏览器 DOM 和屏幕阅读器表现仍需独立验收；不宣称已实现适合所有视觉能力学习者的手语教学。
+
+
+### 2026-12-30：区分语义线索辅助、自评和独立交流
+
+- [Cárdenas 等，Technology and Disability，2026-12-15 OnlineFirst，DOI 10.1177/10554181261512279](https://journals.sagepub.com/doi/abs/10.1177/10554181261512279)：出版机构摘要纳入 62 项正式教育技术研究，多数缺少学习结果证据；其中只报告 5 项统计显著改善，纳入试验没有随机分配，仅 2 项报告效应量。全文受限，这些数字仅描述该综述的纳入范围，不是对所有手语研究的评价或本项目效应估计。
+- [Can gesture help? 德国手语 DGS，Open Linguistics 2026，DOI 10.1515/opli-2025-0082](https://www.degruyterbrill.com/document/doi/10.1515/opli-2025-0082/html)：全文的早期学习者复现任务比较词与手势的形态相似性。参数相似度较高时，动作表现优于低相似度条件，但位置维度方向相反；总体指标可能掩盖不同维度的表现。并非中国手语研究，不据此改动基础手形的 AI 权重或阈值。
+- [Morett 等，Studies in Second Language Acquisition 2024，DOI 10.1017/S0272263124000196](https://www.cambridge.org/core/journals/studies-in-second-language-acquisition/article/feeling-signs-motor-encoding-enhances-sign-language-learning-in-hearing-adults/007AF08B353F15DD7E8298B92001D05D)：41 名成人参与 ASL 产出/额外观察实验，5 分钟和一周后评估复现；动作产出相较观察有记忆优势。这支持将自愿、无需摄像头的试做作为设计假设，不要求闭眼，不代表本项目或 CSL 长期效果。
+
+落实于既有回忆流程：有情境线索时明确为辅助回忆；“不加情境提示”仅去掉该情境，课程名称和动作维度问题仍是线索，不能称为无提示独立测验。学习者可心里回忆、轻松试做或直接揭示，无需相机。自评与原有间隔、分数和记录结构不变。
+
+未来在至少一课经聋人母语手语者同意与审核的材料上，分别记录（1）评阅者在未见机器输出前实际理解的表达，（2）仅给出意义后的动作产出，（3）对照动作提示后的再试做；三项不合并成 AI 分数。以人的语言理解和分维度观察为验收，不以代码测试、浏览器样例匹配或学习者信心代替。尚未开展该人工实验。

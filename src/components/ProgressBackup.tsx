@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, FileText, Upload } from 'lucide-
 import { buildProgressBackup, hasLearnerData, parseProgressBackup } from '../lib/backup'
 import type { BackupPreview } from '../lib/backup'
 import { localDay } from '../lib/storage'
+import { describeWeeklyGoalTransition } from '../lib/weeklyGoal'
 import { useLearning } from '../context/learning-context'
 import Modal from './Modal'
 
@@ -91,6 +92,7 @@ export default function ProgressBackup() {
             <div><strong>{Object.keys(candidate.progress.reviews).length}</strong><span>复习计划</span></div>
             <div><strong>{Object.keys(candidate.progress.notes).length}</strong><span>课程笔记</span></div>
           </div>
+          <p className="backup-goal-preview">{describeWeeklyGoalTransition(progress.weeklyGoal,candidate.progress.weeklyGoal)}</p>
           <p className="backup-export-time">导出时间：{new Date(candidate.exportedAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
           <p className="backup-warning"><AlertTriangle size={17} />此操作会替换当前学习记录，不会上传备份文件。</p>
           {(candidate.empty || candidate.adjustedFields.length > 0) && <div className="backup-risk">

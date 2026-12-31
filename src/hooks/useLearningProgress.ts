@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { clearNoteDrafts } from '../lib/noteDrafts'
+import { captureNoteDraftSnapshot, clearNoteDrafts, noteDraftSnapshotMatches } from '../lib/noteDrafts'
+import type { NoteDraftSnapshot } from '../lib/noteDrafts'
 import { isReviewDue } from '../lib/review'
 import type { ReviewResult } from '../lib/review'
 import { localDay, readProgressSnapshot, saveProgress, STORAGE_KEY } from '../lib/storage'
@@ -8,13 +9,7 @@ import { createProgressQueue, refreshProgressTransaction, startProgressTransacti
 import type { LearningEvent } from '../lib/learningEngine'
 import { useToday } from './useToday'
 import { summarizePracticeEvidence } from '../lib/practiceEvidence'
-
-function dateOffset(days: number, from: Date): Date {
-  const date = new Date(from)
-  date.setHours(12, 0, 0, 0)
-  date.setDate(date.getDate() + days)
-  return date
-}
+import { summarizeActivityCalendar } from '../lib/activityCalendar'
 
 export function useLearningProgress() {
   const [initial] = useState(() => startProgressTransaction(readProgressSnapshot()))
@@ -29,15 +24,17 @@ export function useLearningProgress() {
   const [persistenceError, setPersistenceError] = useState(false)
   const [persistenceConflict, setPersistenceConflict] = useState(false)
   const today = useToday()
-  const dispatch = useCallback((event: LearningEvent | null) => {
+  const dispatch = useCallback((event: LearningEvent | null, resetDrafts?: NoteDraftSnapshot) => {
     const run = (canWrite: boolean) => {
-      const result = transactProgress(currentRef.current, event, { read:readProgressSnapshot, write:canWrite ? saveProgress : () => false })
+      const draftsConfirmed = event?.type !== 'reset' || (resetDrafts !== undefined && noteDraftSnapshotMatches(resetDrafts,captureNoteDraftSnapshot()))
+      const result = transactProgress(currentRef.current, event, { read:readProgressSnapshot, write:canWrite && draftsConfirmed ? saveProgress : () => false })
       currentRef.current = result.state
       setProgress(result.state.progress)
       setPersistenceError(!result.persisted)
       setPersistenceConflict(result.state.conflict)
-      if (event?.type === 'reset' && result.persisted) clearNoteDrafts()
-      return result
+      const draftCleanup = event?.type === 'reset' && result.persisted && resetDrafts !== undefined
+        ? clearNoteDrafts(resetDrafts) : null
+      return { ...result, draftCleanup }
     }
     return enqueue(() => run(true), () => run(false))
   }, [enqueue])
@@ -80,23 +77,21 @@ export function useLearningProgress() {
     const entry = result.state.progress.reviews[lessonId]
     return entry && entry !== result.previous.reviews[lessonId] ? { entry, reviewedAt, persisted:result.persisted } : null
   }, [dispatch])
-  const saveLessonNote = useCallback(async (lessonId: string, text: string, expectedUpdatedAt: string | null) => {
-    return (await dispatch({ type: 'saveNote', lessonId, text, expectedUpdatedAt, updatedAt: new Date().toISOString() })).persisted
+  const saveLessonNote = useCallback(async (lessonId: string, text: string, expectedUpdatedAt: string | null, expectedNoteText?: string | null) => {
+    return (await dispatch({ type: 'saveNote', lessonId, text, expectedUpdatedAt, expectedNoteText, updatedAt: new Date().toISOString() })).persisted
   }, [dispatch])
   const replaceProgress = useCallback(async (next: ProgressState, expectedSnapshot: string) => (await dispatch({ type: 'replace', progress: next, expectedSnapshot })).persisted, [dispatch])
   const setWeeklyGoal = useCallback((weeklyGoal: number) => dispatch({ type: 'setWeeklyGoal', weeklyGoal }), [dispatch])
-  const resetProgress = useCallback(async (expectedSnapshot: string) => (await dispatch({ type: 'reset', expectedSnapshot })).persisted, [dispatch])
+  const resetProgress = useCallback(async (expectedSnapshot: string, expectedDrafts: NoteDraftSnapshot) => {
+    const result=await dispatch({ type: 'reset', expectedSnapshot }, expectedDrafts)
+    return { progressCleared:result.persisted, draftCleanup:result.draftCleanup }
+  }, [dispatch])
   const stats = useMemo(() => {
-    const activeDays = new Set(progress.activityDates)
     const todayKey = localDay(today)
-    let streak = 0
-    const startOffset = activeDays.has(todayKey) ? 0 : -1
-    while (activeDays.has(localDay(dateOffset(startOffset - streak, today)))) streak += 1
-    const monday = new Date(today); monday.setHours(0, 0, 0, 0); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
-    const weekCount = progress.activityDates.filter((date) => new Date(`${date}T12:00:00`) >= monday).length
+    const calendar = summarizeActivityCalendar(progress.activityDates,today)
     const practiceEvidence = summarizePracticeEvidence(progress.practices, todayKey)
     const reviewValues = Object.values(progress.reviews)
-    return { streak, weekCount, ...practiceEvidence, todayLesson: Object.values(progress.completedAt).some((date) => localDay(new Date(date)) === todayKey), dueReviews: reviewValues.filter((entry) => isReviewDue(entry, today)).length, reviewCount: reviewValues.reduce((total, entry) => total + entry.reviewCount, 0) }
+    return { calendar, streak:calendar.streak, weekCount:calendar.weekCount, ...practiceEvidence, todayLesson: Object.values(progress.completedAt).some((date) => localDay(new Date(date)) === todayKey), dueReviews: reviewValues.filter((entry) => isReviewDue(entry, today)).length, reviewCount: reviewValues.reduce((total, entry) => total + entry.reviewCount, 0) }
   }, [progress, today])
-  return { progress, stats, persistenceError, persistenceConflict, retryPersistence, completeLesson, toggleFavorite, setLastLesson, recordPractice, submitQuiz, markReview, saveLessonNote, replaceProgress, setWeeklyGoal, resetProgress }
+  return { progress, stats, today, persistenceError, persistenceConflict, retryPersistence, completeLesson, toggleFavorite, setLastLesson, recordPractice, submitQuiz, markReview, saveLessonNote, replaceProgress, setWeeklyGoal, resetProgress }
 }

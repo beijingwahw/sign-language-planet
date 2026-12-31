@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
-import { renderOfflineWorker } from './scripts/offlineBuild.ts'
+import { describeOfflineAI, renderOfflineWorker } from './scripts/offlineBuild.ts'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
@@ -17,7 +17,7 @@ export default defineConfig({
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: renderOfflineWorker(template, Object.keys(bundle)),
+          source: renderOfflineWorker(template, Object.keys(bundle), describeOfflineAI((path) => readFileSync(new URL('./public/' + path, import.meta.url)))),
         })
       },
     },

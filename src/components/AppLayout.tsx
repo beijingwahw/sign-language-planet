@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   BarChart3,
   Bell,
@@ -20,6 +20,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useLearning } from '../context/learning-context'
 import { getLesson } from '../data/lessons'
 import { useOnboarding } from '../hooks/useOnboarding'
+import { MOBILE_NAVIGATION_QUERY, navigationAccess } from '../lib/navigationAccess'
 import AccessibilitySettings from './AccessibilitySettings'
 import GuideDialog from './GuideDialog'
 import Modal from './Modal'
@@ -41,6 +42,16 @@ const PAGE_NAMES: Record<string, string> = {
   '/progress': '学习记录',
 }
 
+function subscribeNavigationBreakpoint(callback: () => void) {
+  const query = window.matchMedia(MOBILE_NAVIGATION_QUERY)
+  query.addEventListener('change', callback)
+  return () => query.removeEventListener('change', callback)
+}
+function getNarrowNavigation() {
+  return window.matchMedia(MOBILE_NAVIGATION_QUERY).matches
+}
+const desktopNavigationSnapshot = () => false
+
 type DialogType = 'privacy' | 'about' | 'notifications' | 'profile' | 'accessibility' | null
 
 export default function AppLayout() {
@@ -48,9 +59,13 @@ export default function AppLayout() {
   const navigate = useNavigate()
   const { progress, stats, persistenceError, persistenceConflict, retryPersistence } = useLearning()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const narrowNavigation = useSyncExternalStore(subscribeNavigationBreakpoint, getNarrowNavigation, desktopNavigationSnapshot)
+  const { drawerOpen, sidebarInert, backgroundInert } = navigationAccess(narrowNavigation, mobileOpen)
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null)
   const mobileCloseButtonRef = useRef<HTMLButtonElement>(null)
   const wasMobileOpen = useRef(false)
+  const wasNarrow = useRef(narrowNavigation)
+  const sidebarRef = useRef<HTMLElement>(null)
   const [dialog, setDialog] = useState<DialogType>(null)
   const { showGuide, completeOnboarding, reopenGuide } = useOnboarding()
   const nextLesson = getLesson(progress.lastLessonId) ?? getLesson('hello')
@@ -73,21 +88,28 @@ export default function AppLayout() {
   }, [location.pathname, location.hash])
 
   useEffect(() => {
-    if (!mobileOpen) return
+    // Resizing out of the drawer breakpoint cancels its requested state;
+    // shrinking again must not reopen an old drawer.
+    if (!narrowNavigation && mobileOpen) setMobileOpen(false)
+  }, [narrowNavigation, mobileOpen])
+
+  useEffect(() => {
+    if (!drawerOpen) return
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setMobileOpen(false)
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [mobileOpen])
+  }, [drawerOpen])
 
   useEffect(() => {
-    if (!mobileOpen) return
+    if (!drawerOpen) return
     const keepFocusInNavigation = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return
-      const sidebar = document.getElementById('primary-navigation')
-      const focusable = sidebar?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')
-      if (!focusable?.length) return
+      if (event.key !== 'Tab' || document.querySelector('dialog[open]')) return
+      const sidebar = sidebarRef.current
+      const focusable = Array.from(sidebar?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])
+        .filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest('[inert]'))
+      if (!focusable.length) return
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
       if (event.shiftKey && document.activeElement === first) {
@@ -100,13 +122,20 @@ export default function AppLayout() {
     }
     window.addEventListener('keydown', keepFocusInNavigation)
     return () => window.removeEventListener('keydown', keepFocusInNavigation)
-  }, [mobileOpen])
+  }, [drawerOpen])
 
   useEffect(() => {
-    if (mobileOpen) mobileCloseButtonRef.current?.focus()
-    if (!mobileOpen && wasMobileOpen.current) mobileMenuButtonRef.current?.focus()
-    wasMobileOpen.current = mobileOpen
-  }, [mobileOpen])
+    if (drawerOpen && !wasMobileOpen.current) mobileCloseButtonRef.current?.focus()
+    else if (narrowNavigation && (wasMobileOpen.current || (!wasNarrow.current
+      && (sidebarRef.current?.contains(document.activeElement) || document.activeElement === document.body)))) {
+      mobileMenuButtonRef.current?.focus()
+    } else if (!narrowNavigation && wasMobileOpen.current
+      && (document.activeElement === mobileCloseButtonRef.current || document.activeElement === document.body)) {
+      sidebarRef.current?.querySelector<HTMLElement>('a[href]')?.focus()
+    }
+    wasMobileOpen.current = drawerOpen
+    wasNarrow.current = narrowNavigation
+  }, [drawerOpen, narrowNavigation])
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -117,9 +146,9 @@ export default function AppLayout() {
 
   return (
     <div className="app-shell">
-      <a className="skip-link" href="#main-content">跳至主要内容</a>
-      {mobileOpen && <button className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
-      <aside id="primary-navigation" className={`sidebar ${mobileOpen ? 'is-open' : ''}`}>
+      <a className="skip-link" href="#main-content" tabIndex={drawerOpen ? -1 : undefined}>跳至主要内容</a>
+      {drawerOpen && <button tabIndex={-1} className="sidebar-backdrop" aria-label="关闭导航" onClick={() => setMobileOpen(false)} />}
+      <aside ref={sidebarRef} id="primary-navigation" inert={sidebarInert} className={`sidebar ${drawerOpen ? 'is-open' : ''}`}>
         <Link to="/" className="brand" onClick={() => setMobileOpen(false)}>
           <span className="brand-mark"><Hand size={26} strokeWidth={1.7} /><Sparkles size={13} /></span>
           <span><strong>手语星球</strong><small>SIGN & SHINE</small></span>
@@ -159,10 +188,10 @@ export default function AppLayout() {
         </div>
       </aside>
 
-      <div className="workspace">
+      <div className="workspace" inert={backgroundInert}>
         <header className="topbar">
           <div className="topbar-context">
-            <button ref={mobileMenuButtonRef} className="mobile-menu icon-button" aria-label={mobileOpen ? '关闭导航' : '打开导航'} aria-expanded={mobileOpen} aria-controls="primary-navigation" onClick={() => setMobileOpen((open) => !open)}>{mobileOpen ? <X size={22} /> : <Menu size={22} />}</button>
+            <button ref={mobileMenuButtonRef} className="mobile-menu icon-button" aria-label={drawerOpen ? '关闭导航' : '打开导航'} aria-expanded={drawerOpen} aria-controls="primary-navigation" onClick={() => setMobileOpen((open) => !open)}>{drawerOpen ? <X size={22} /> : <Menu size={22} />}</button>
             <span>{pageName}</span>
           </div>
           <div className="topbar-actions">
@@ -193,7 +222,7 @@ export default function AppLayout() {
         </footer>
       </div>
 
-      <nav className="mobile-bottom-nav" aria-label="移动端导航">
+      <nav className="mobile-bottom-nav" inert={backgroundInert} aria-label="移动端导航">
         {NAVIGATION.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => isActive ? 'active' : ''}>
             <Icon size={21} /><span>{label.replace('学习', '').replace('手语', '')}</span>
