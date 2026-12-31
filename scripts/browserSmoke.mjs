@@ -104,9 +104,13 @@ try {
   })
   const geometry=await page.evaluate(()=>{
     const s=document.querySelector('#primary-navigation'),m=document.querySelector('.mobile-menu'),w=document.querySelector('.workspace'),b=document.querySelector('.mobile-bottom-nav')
-    return {sidebarInert:s?.hasAttribute('inert'),sidebarVisibility:getComputedStyle(s).visibility,menuDisplay:getComputedStyle(m).display,workspaceMargin:getComputedStyle(w).marginLeft,bottomDisplay:getComputedStyle(b).display}
+    const mr=m.getBoundingClientRect()
+    return {sidebarInert:s?.hasAttribute('inert'),sidebarVisibility:getComputedStyle(s).visibility,menuDisplay:getComputedStyle(m).display,menuVisible:getComputedStyle(m).visibility==='visible'&&mr.width>0&&mr.height>0&&mr.right>0&&mr.bottom>0&&mr.left<innerWidth&&mr.top<innerHeight,workspaceMargin:getComputedStyle(w).marginLeft,bottomDisplay:getComputedStyle(b).display}
   })
-  assert.deepEqual(geometry,{sidebarInert:true,sidebarVisibility:'hidden',menuDisplay:'inline-flex',workspaceMargin:'0px',bottomDisplay:'flex'})
+  // A flex item's computed outer display may be blockified from inline-flex to flex.
+  assert.ok(['flex','inline-flex'].includes(geometry.menuDisplay),JSON.stringify(geometry))
+  const {menuDisplay,...layoutGeometry}=geometry
+  assert.deepEqual(layoutGeometry,{sidebarInert:true,sidebarVisibility:'hidden',menuVisible:true,workspaceMargin:'0px',bottomDisplay:'flex'})
   // Natural Tab traversal, rather than focusing the menu directly.
   await page.keyboard.press('Tab')
   const skip=await focus()
