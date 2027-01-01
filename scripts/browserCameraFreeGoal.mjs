@@ -35,7 +35,7 @@ export async function verifyCameraFreeGoal(browser,baseURL) {
     const drawing='.review-session-hand .hand-drawing'
     await page.waitForFunction(sel=>document.querySelector(sel)?.getAnimations()[0]?.currentTime>100,drawing)
     await dialog.getByRole('button',{name:'暂停复习示范'}).click()
-    await page.waitForFunction(sel=>document.querySelector(sel)?.getAnimations()[0]?.playState==='paused',drawing)
+    await page.waitForFunction(sel=>{const animation=document.querySelector(sel)?.getAnimations()[0];return animation?.playState==='paused'&&!animation.pending},drawing)
     const paused=await page.locator(drawing).evaluate(el=>el.getAnimations()[0].currentTime)
     await page.waitForTimeout(250)
     assert.equal(await page.locator(drawing).evaluate(el=>el.getAnimations()[0].currentTime),paused)

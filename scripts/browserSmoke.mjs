@@ -163,7 +163,7 @@ try {
     await page.goto(preview.baseURL+'lesson/'+lesson)
     await page.waitForFunction(sel=>document.querySelector(sel)?.getAnimations()[0]?.currentTime>100,selector)
     await page.getByRole('button',{name:'暂停示范'}).click()
-    await page.waitForFunction(sel=>document.querySelector(sel)?.getAnimations()[0]?.playState==='paused',selector)
+    await page.waitForFunction(sel=>{const animation=document.querySelector(sel)?.getAnimations()[0];return animation?.playState==='paused'&&!animation.pending},selector)
     const paused=await page.locator(selector).evaluate(el=>({time:el.getAnimations()[0].currentTime,transform:getComputedStyle(el).transform}))
     await page.waitForTimeout(250)
     assert.deepEqual(await page.locator(selector).evaluate(el=>({time:el.getAnimations()[0].currentTime,transform:getComputedStyle(el).transform})),paused)
