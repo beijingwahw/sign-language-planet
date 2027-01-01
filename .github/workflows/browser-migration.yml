@@ -12,12 +12,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: current
           persist-credentials: false
       - name: Checkout exact published v4 baseline
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: 349f9ca719d5eea35663c3a6ebc82341f14d5ea3
           path: legacy
