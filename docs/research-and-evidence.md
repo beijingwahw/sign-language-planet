@@ -32,7 +32,7 @@
 
 状态仅表示已观察的证据层级。每次发布应记录提交、部署 URL、浏览器/版本、系统/设备、视口、网络状态及每项结果（通过 / 失败 / 未验证）；失败附步骤和控制台错误。使用非个人测试图片；不保存摄像头影像或真实学习者个人信息。
 
-| 门槛 | 操作及通过条件 | 本批次状态 |
+| 门槛 | 操作及通过条件 | 历史本地批次状态（后续真实发布证据见下表） |
 | --- | --- | --- |
 | 构建与产物 | `npm ci && npm run check`；检查 `dist/sw.js` 的 `BUILD_ASSETS` 列表等于 `dist/assets/` 的实际文件，含 PracticePage 动态模块；`dist/index.html` 资源均使用项目 base，Pages workflow 复制为 `404.html`。 | 本地完整检查通过；产物核对通过。CI/部署须在统一推送后复核。 |
 | Pages 路由 | 先确认 Pages Source=GitHub Actions、部署成功及真实 HTTPS URL。在浏览器从项目根依次导航至 `lessons`、`lesson/hello`、`practice?lesson=hello`、`progress`、`review`；每页直输 URL、刷新、返回/前进。深链可由 404 shell 加载，但必须挂载正确页面，不可跳回错误位置；未知路径回主页；JS/CSS 不得返回 HTML 或错 MIME。 | Pages 基线 CI #19 成功，历史部署 #1 因 Pages 未启用而失败。本地批次未部署，真实 URL 未验证。 |
@@ -74,6 +74,8 @@
 | --- | --- | --- |
 | [`a91d8c8` · manual #2](https://github.com/beijingwahw/sign-language-planet/actions/runs/52501030441) | Chrome 158.0.8127.88；冷启动 1110 ms，响应体 49,675,915 字节；正常关闭首访引导，断网深链及真实官方示例 93 分、个人记录不变。窄屏 `getByRole('heading', { name: '试着想起这一步' }).waitFor()` 等待 30s 超时，定位到隐藏 h3，因此整体失败。 | 无法仅据此确定隐藏节点的 CSS 根因。 |
 | [`349f9ca` · manual #3](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726584314) | CSS 历史缺失恢复后，同一 smoke 全部通过，Chrome 158.0.8127.88；冷启动 2289 ms、响应体 49,778,941 字节；真实离线示例 93 分且个人记录不变；320 px 横向宽度及回忆 Enter/Tab 焦点通过，捕获 pageErrors=0。对应 [CI #27](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726485686) 成功，[Pages #5](https://github.com/beijingwahw/sign-language-planet/actions/runs/52726485694) 构建成功、部署设置未启用导致 404。 | 回环地址与合成示例，不是 Pages HTTPS、关闭 drawer/resize 验收、屏幕阅读器、实体摄像头、CSL 语言审核或学习效果。 |
+| [`2133c82` · manual #4](https://github.com/beijingwahw/sign-language-planet/actions/runs/52945028153) | Chrome 158.0.8127.88；课程冷安装响应体 1,309,592 字节，无 AI 请求；断网非 AI 课程入口、独立下载全包和实际离线样例评分 93/记录不变通过。失败位置为菜单 computed display 实际 `flex`、测试预期 `inline-flex`；其余几何值一致。 | 只纠正 flex item 的 computed display 测试限定，未改变应用；后续断言当次尚未执行。 |
+| [`aea52957` · manual #5](https://github.com/beijingwahw/sign-language-planet/actions/runs/52945355013) | Chrome 158.0.8127.88，全部通过：冷 shell 761 ms、1,309,592 字节、未知大小 0、AI 请求 0；全部七项 AI 选择下载 48,488,701 字节；离线真实示例 93 且记录不变；320 CSS px drawer 焦点循环/Escape/跨959→961→320 px；回忆焦点和无溢出，pageErrors=0；双标签页合成外部记录不计入本组；来源标签与复习答案隐藏；目标恢复、日期保留。 [CI #29](https://github.com/beijingwahw/sign-language-planet/actions/runs/52945327381) 100/100；[Pages #7](https://github.com/beijingwahw/sign-language-planet/actions/runs/52945327626) 构建成功、部署 404。 | 这是该确切发布版本冷安装的证据。49,778,941→1,309,592 字节约减97.37%，不是磁盘/网络计费量或设备速度承诺；不是旧版缓存升级、真实多标签竞争、物理相机、屏幕阅读器、实际 Pages 或语言与教学验证。 |
 
 ### 中国自然手语与人本评价的研究补充
 
@@ -110,3 +112,36 @@
 落实于既有回忆流程：有情境线索时明确为辅助回忆；“不加情境提示”仅去掉该情境，课程名称和动作维度问题仍是线索，不能称为无提示独立测验。学习者可心里回忆、轻松试做或直接揭示，无需相机。自评与原有间隔、分数和记录结构不变。
 
 未来在至少一课经聋人母语手语者同意与审核的材料上，分别记录（1）评阅者在未见机器输出前实际理解的表达，（2）仅给出意义后的动作产出，（3）对照动作提示后的再试做；三项不合并成 AI 分数。以人的语言理解和分维度观察为验收，不以代码测试、浏览器样例匹配或学习者信心代替。尚未开展该人工实验。
+
+
+## 2027-01 新一轮：自主学习、通信修复和可核验升级
+
+- [CAST UDL Guidelines：选择和自主性](https://udlguidelines.cast.org/engagement/interests-identities/choice-autonomy/)及[多种互动与表达途径](https://udlguidelines.cast.org/action-expression/interaction/response-navigation-movement/)支持不必使用摄像头即可达到学习目标的设计。本轮将“今日小目标”设为完成课程或记录复习自评，满足任一即达成；AI 仍可选，未另加成绩或改变周活动和复习语义。合成事件测试通过，下一轮真实浏览器测试使用独立 context 和模拟日期，验证仅 shell 离线课与次日复习均可达成；尚未执行，不能宣称学习效果。
+- [Zhou Lilan & Hasnah Binti Toran，International Journal of Special Education，2026-09-09](https://internationalsped.com/index.php/ijse/article/view/6007) 的[全文](https://internationalsped.com/index.php/ijse/article/download/6007/2203/15969)描述 10 名职前特殊教育教师及 5 名聋人大学生的两轮行动研究，指出交流中的澄清/修复与从模仿到真实互动的困难。单一场域、质性研究，不证明课程或 AI 有效，也不提供本项目手势认证。
+- **可选聋人主导的交流修复试测（尚未开展）：** 仅在参与者明确同意且一个课程演示与其语言/地区/语域由母语手语者审核后实施；不录影、不上传、不招募，先由审核者确定任务及适合的含义线索。学习者得到一个私有含义，交流伙伴在看到答案、课程名或机器输出前独立记录理解。若出现真实误解，由伙伴自然邀请澄清、学习者自愿再试一次；不刻意制造错误，也不提供所谓通用修复手势。经同意仅记录“首次理解 / 澄清后理解 / 未解决 / 未尝试”，可另记匿名任务歧义或合理变体；没有误解时修复为未观察，不是失败。保留本项目三项其他人本观察、AI 匹配及自评各自的证据边界，不合并计分。
+- [MediaPipe Hand Landmarker 图像坐标输出](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker#task-output)的 x/y 分别归一化到宽/高，z 是近似深度。合成同像素姿态在 1280×720 和 720×1280 下跨过现有 raw 食指阈值；试验将 y 转到宽轴单位，合成弯曲、拇指与非零 z 测试的指形一致。它仅是候选几何处理，不是模型精度或语言判断。当前生产评分、framing、overlay、历史记录和动作阈值不变；未来浏览器用同一仓库 420×420 示例无缩放加边到两个比例，分别记录有无可观察手部、指形，不把照片内容分数视为准确率。不具备观测即无结论；还需真实设备和代表性姿态验证。
+- **课件可达性：** [WCAG 2.2 暂停、停止、隐藏](https://www.w3.org/TR/WCAG22/#pause-stop-hide)与[页面标题](https://www.w3.org/TR/WCAG22/#page-titled)指导在课堂与复习揭示后保留示范动画的暂停时间轴、保持减少动效偏好、设置每个课程/练习目标的页面标题、可聚焦跳过导航目标与复习保存回执。代码及行为断言编译通过，真实浏览器与实际辅助技术还需验证。
+- **本地记录限制：** 仍至多保留100条练习记录（各来源合计）及500次活动，用户界面应解释保留范围与导出边界；最新事件与重载归一化一致。没有改写旧分数或增加云端数据收集。
+
+### 两版本离线升级门槛（候选尚未运行）
+
+`.github/workflows/browser-migration.yml` 为手动、独立、仅 contents:read 权限的验收：同一 Ubuntu Chrome runner checkout 固定旧 `349f9ca` 与候选的精确 SHA，各按 lockfile 重建生产产物（不是已存档的 Pages zip，不宣称其字节相同）；记录 Chrome 版本、源码 SHA 和实际构建 worker 哈希。亦可用已验证的两份归档在具有合法 Chrome 的 runner 运行 `node scripts/browserMigration.mjs OLD_DIST NEW_DIST`，明确归档来源及 SHA。
+
+脚本以单一 loopback server、一个 browser context 和固定项目 scope 验证旧 v4 缓存以及非个人合成课程记录、旧离线示例；原子切换同源服务器目录指向新版，再通过网络独立获取 worker 哈希、控制中的 worker 读取完整 shell 的握手、实际 cache identity 与当前入口 chunk 核对更新。随后再次断网验证完整 AI 就绪、真实示例和合成记录不变、没有观测到 AI 网络重新下载。不清空 storage 或注销 worker；失败就是失败，不能等同于两次分别冷安装。
+
+受限配额的单独模拟：只读取当前 AI manifest 对应的、实际字节长度和 SHA-256 均匹配的旧资源。复制失败时保留旧缓存、就绪状态计入已验证可用的历史字节、主动下载仅补缺项；如果旧资源被修改/丢失则重新验证、拒绝未经核验字节。VM 合成测试覆盖正常迁移及写入故障/内容变化，不估计真实浏览器配额或磁盘占用。完整真实 warm migration、跨版本并发页和实体设备未验证。
+
+
+### AI 下载的字节准入与恢复（新增负向候选）
+
+发布版的旧 AI CacheStorage 命名空间在普通下载与按需读取使用 HTTP 成功状态和 URL 存在性，依 [Service Worker Cache API addAll 算法](https://w3c.github.io/ServiceWorker/#cache-addAll) 并不会验证应用期望的 body。合成 handler 复现了 HTTP 200 维护页被错误缓存、后续尝试仍报告完整的缺陷；不是已观察到的生产事故或对 Chrome #5 正常路径的否定。
+
+本地候选统一普通 AI 资源的显式准备及按需获取：HTTP 200、当前构建 manifest 的实际字节长度及 SHA-256 均通过才允许向推理或新 verified-v1 缓存提供资源。每项独立提交，失败保留已验证条目，重试绕过陈旧 HTTP 缓存且仅下载缺项；同一资产并发请求合并。新缓存命名空间不信任过去同 AI 内容标识的未验证缓存，激活仅迁入精确匹配的历史字节，配额不足保留唯一旧副本，按旧资源逐项再验证读取。正常已验证命名空间的状态轮询不重新哈希全包；受限配额仍依赖旧缓存时，只复核当前缺项的历史响应以防内容发生变化。不是针对拥有同源脚本执行权限的攻击防护，也不证明模型适配所有设备。
+
+合成 VM 测试覆盖错误长度的 HTML、同长度错误字节、旧未验证缓存、配额失败和不同项目 scope、可恢复的单项重试及普通 shell 继续可用。独立手动托管 Chrome 验收的 integrity 矩阵项将使用另一个 loopback server/浏览器 context，先向按需 fetch 返回 HTTP 200 HTML 再向完整包最后一项提供同长度错误体，观察未就绪、已有合成学习记录和离线课件不受影响、恢复正确服务器后只下载缺项及实际断网示例推理。此用例与普通冷安装 smoke 和跨版本 warm migration 独立；本地尚无 Chrome 执行证据。
+
+### 关键课程正文的默认对比度（窄范围候选）
+
+按 [WCAG 2.2 1.4.3 的普通文本 4.5:1 指标](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)，在候选 4c0efce 的实际 CSS 中计算，动作步骤正文原色 #8c9981 在 mint / peach / lavender / sunny 不透明背景上分别为 2.53 / 2.51 / 2.52 / 2.58:1，课程说明 #8c9885 对白背景为 3.02:1。仅将两段直接用于学习的正文改为项目已有的 #52665a，计算分别为 5.20 / 5.14 / 5.17 / 5.30:1，说明为 6.16:1；插图、浅色主题背景、装饰文字、高对比模式 #36533d 均未修改。
+
+本地源规则计算已通过。普通手动 Chrome smoke 新增独立上下文，在 320 和 1280 CSS px 逐一读取四主题的实际 computed foreground、最近不透明平坦背景及比值，并从真实设置切换高对比模式校验原规则；托管运行可生成一张 320px 合成课程截图供人工评阅。Chrome 检查和截图尚未实际运行；仅衡量这两段正文，不能据此宣称整个应用符合 WCAG 或已完成屏幕阅读器验收。

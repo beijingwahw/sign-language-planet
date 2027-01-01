@@ -19,6 +19,7 @@ export async function registerOfflineWorker(): Promise<boolean> {
 export interface OfflineAIStatus {
   totalBytes: number
   missingBytes: number
+  legacyBytes: number
   complete: boolean
 }
 
@@ -61,5 +62,9 @@ export async function requestOfflineAI(type: 'ai-cache-status' | 'prepare-ai-cac
     || status.missingBytes > status.totalBytes || status.complete !== (status.missingBytes === 0)) {
     throw new Error('Offline AI status unavailable')
   }
-  return { complete: status.complete, totalBytes: status.totalBytes, missingBytes: status.missingBytes }
+  // Older controlling workers omit legacyBytes during upgrade.
+  const legacyBytes = status.legacyBytes ?? 0
+  if (typeof legacyBytes !== 'number' || !Number.isFinite(legacyBytes) || legacyBytes < 0
+    || legacyBytes > status.totalBytes - status.missingBytes) throw new Error('Offline AI status unavailable')
+  return { complete: status.complete, totalBytes: status.totalBytes, missingBytes: status.missingBytes, legacyBytes }
 }

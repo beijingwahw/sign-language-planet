@@ -10,6 +10,10 @@ jobs:
   production-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [smoke, integrity]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,7 +35,24 @@ jobs:
           google-chrome --version
           npm install --prefix "$RUNNER_TEMP/slp-browser" --no-save --package-lock=false --ignore-scripts playwright@1.62.1
       - name: Run loopback production smoke
+        if: matrix.scenario == 'smoke'
         env:
           SLP_BROWSER_CHANNEL: chrome
+          SLP_CONTRAST_SCREENSHOT_DIR: ${{ runner.temp }}/slp-contrast
         run: |
           NODE_PATH="$RUNNER_TEMP/slp-browser/node_modules" npm run smoke:browser
+
+      - name: Preserve synthetic contrast screenshot for manual review
+        if: matrix.scenario == 'smoke'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-contrast-320
+          path: ${{ runner.temp }}/slp-contrast/lesson-contrast-mint-320.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run independent AI integrity negative case
+        if: matrix.scenario == 'integrity'
+        env:
+          SLP_BROWSER_CHANNEL: chrome
+        run: NODE_PATH="$RUNNER_TEMP/slp-browser/node_modules" node scripts/browserIntegrity.mjs

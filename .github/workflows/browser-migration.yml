@@ -1,0 +1,49 @@
+name: Browser warm migration (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  two-build-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          path: current
+          persist-credentials: false
+      - name: Checkout exact published v4 baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 349f9ca719d5eea35663c3a6ebc82341f14d5ea3
+          path: legacy
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            current/package-lock.json
+            legacy/package-lock.json
+      - name: Build exact-SHA sources (not archived artifacts)
+        run: |
+          git -C legacy rev-parse HEAD
+          git -C current rev-parse HEAD
+          (cd legacy && npm ci && npm run build)
+          (cd current && npm ci && npm run build)
+      - name: Install optional browser driver
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          google-chrome --version
+          npm install --prefix "$RUNNER_TEMP/slp-browser" --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+      - name: Warm migration on one loopback origin
+        working-directory: current
+        env:
+          SLP_BROWSER_CHANNEL: chrome
+        run: NODE_PATH="$RUNNER_TEMP/slp-browser/node_modules" node scripts/browserMigration.mjs ../legacy/dist dist

@@ -1,18 +1,19 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { ArrowRight, SearchX } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-export function PageHeading({ eyebrow, title, description, action }: {
+export function PageHeading({ eyebrow, title, description, action, headingRef }: {
   eyebrow: string
   title: string
   description: string
   action?: ReactNode
+  headingRef?: Ref<HTMLHeadingElement>
 }) {
   return (
     <header className="page-heading">
       <div>
         <p className="eyebrow">{eyebrow}</p>
-        <h1>{title}</h1>
+        <h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h1>
         <p className="page-description">{description}</p>
       </div>
       {action && <div className="page-heading-action">{action}</div>}

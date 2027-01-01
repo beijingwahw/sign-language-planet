@@ -25,10 +25,17 @@ export async function resolvePagesRequest(root, rawUrl, accept = '') {
   return {status:404}
 }
 
-export async function startPagesPreview(root) {
+export async function startPagesPreview(root, options = {}) {
   const server=createServer(async(req,res)=>{
     try {
       if(req.method!=='GET' && req.method!=='HEAD') {res.writeHead(405).end();return}
+      // Optional runner-local fixture, never used by normal or deployed pages.
+      const fixture=options.assetFixture?.(new URL(req.url??'/', 'http://127.0.0.1').pathname)
+      if(fixture){
+        res.writeHead(200,{'Content-Type':fixture.type,'Content-Length':Buffer.byteLength(fixture.body),'Cache-Control':'no-cache'})
+        res.end(req.method==='HEAD'?undefined:fixture.body)
+        return
+      }
       const result=await resolvePagesRequest(root,req.url ?? '/',req.headers.accept ?? '')
       if(result.location) {res.writeHead(result.status,{Location:result.location}).end();return}
       if(!result.file) {res.writeHead(result.status,{'Content-Type':'text/plain'}).end('Not found');return}

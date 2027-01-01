@@ -2,7 +2,7 @@ import { normalizeWeeklyGoal } from './weeklyGoal.ts'
 import { getLesson } from '../data/lessons.ts'
 import { applyReviewOutcome, createReviewEntry } from './review.ts'
 import type { ReviewResult } from './review.ts'
-import { appendActivityDay, defaultProgress } from './storage.ts'
+import { appendActivityDay, defaultProgress, MAX_PRACTICE_RECORDS } from './storage.ts'
 import type { PracticeRecord, ProgressState } from './storage.ts'
 
 export type LearningEvent =
@@ -48,7 +48,7 @@ export function reduceLearning(current: ProgressState, event: LearningEvent): Pr
       if (!getLesson(event.record.lessonId) || event.record.source === 'sample' || !Number.isFinite(event.record.score)) return current
       const next = {
         ...current,
-        practices: [{ ...event.record, score: Math.max(0, Math.min(100, event.record.score)) }, ...current.practices].slice(0, 100),
+        practices: [{ ...event.record, score: Math.max(0, Math.min(100, event.record.score)) }, ...current.practices].slice(0, MAX_PRACTICE_RECORDS),
         activityDates: appendActivityDay(current.activityDates, event.activityDay),
         lastLessonId: event.record.lessonId,
       }

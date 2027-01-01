@@ -86,6 +86,7 @@ export default function OfflineCard() {
                 : '尚无法确认 AI 包状态，联网后可再次检查。'}</p>
               {aiStatus && !aiStatus.complete && <button type="button" className="button button-secondary button-full" disabled={!online || downloading} onClick={downloadAI}><Download size={17} />{downloading ? '下载中…' : '下载离线 AI 资源'}</button>}
               {!aiStatus && status === 'ready' && !downloading && <button type="button" className="button button-secondary button-full" onClick={() => void refreshAI()}>重新检查 AI 资源</button>}
+              {aiStatus && aiStatus.legacyBytes > 0 && <p className="muted-copy">已验证可用的历史 AI 资源约 {(aiStatus.legacyBytes / 1_000_000).toFixed(1)} MB，直接读取，不需要再复制或下载。</p>}
               <p className="muted-copy">联网使用 AI 时会按需缓存；完整包包含不同设备所需的模型和 WASM 文件。建议在不限流量的网络下载。</p>
             </div>
             <ul className="check-list">

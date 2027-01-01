@@ -4,7 +4,9 @@ const BUILD_ID = /* BUILD_ID */ 'development'
 const AI_ASSETS = /* AI_ASSETS */ []
 const AI_ID = /* AI_ID */ 'development'
 const CACHE_NAME = `sign-language-planet-v5:${BUILD_ID}:${SCOPE.pathname}`
-const AI_CACHE_NAME = `sign-language-planet-ai:${AI_ID}:${SCOPE.pathname}`
+// Older releases populated the AI cache by URL/status alone. A separate
+// admission-version namespace ensures that presence now implies verification.
+const AI_CACHE_NAME = `sign-language-planet-ai-verified-v1:${AI_ID}:${SCOPE.pathname}`
 const scoped = (path) => new URL(path, SCOPE).href
 const ENTRY = scoped('index.html')
 const CORE_ASSETS = [
@@ -30,8 +32,9 @@ self.addEventListener('install', (event) => {
   })())
 })
 
-const AI_URLS = new Set(AI_ASSETS.map((asset) => scoped(asset.path)))
+const AI_BY_URL = new Map(AI_ASSETS.map((asset) => [scoped(asset.path), asset]))
 let preparingAI = null
+const loadingAI = new Map()
 
 async function shellCacheStatus() {
   const cache = await caches.open(CACHE_NAME)
@@ -39,45 +42,117 @@ async function shellCacheStatus() {
   return { complete: present.every(Boolean) }
 }
 
+function isAICache(name) {
+  return name.startsWith('sign-language-planet-ai:') || name.startsWith('sign-language-planet-ai-verified-v1:')
+}
+
+function legacyCacheNames(keys) {
+  return keys.filter((key) => key !== AI_CACHE_NAME && key.endsWith(':' + SCOPE.pathname)
+    && (key.startsWith('sign-language-planet-v4:') || isAICache(key)))
+}
+
+async function matchesAIManifest(asset, response) {
+  if (!response?.ok || response.status !== 200) return false
+  const bytes = await response.clone().arrayBuffer()
+  if (bytes.byteLength !== asset.bytes) return false
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hex === asset.sha256
+}
+
+// Check actual bytes, not just the old URL or a cache-name match. Verification
+// is repeated on each legacy read, so an evicted or changed response cannot
+// inherit an earlier successful check. Only missing current assets need this.
+async function verifiedLegacyResponse(asset, names) {
+  const url = scoped(asset.path)
+  for (const name of names) {
+    const legacy = await caches.open(name)
+    const response = await legacy.match(url)
+    if (await matchesAIManifest(asset, response)) return response
+  }
+  return undefined
+}
+
+// Both explicit preparation and on-demand inference enter this path. A
+// malformed HTTP-success body must reach neither the cache nor the learner.
+async function loadVerifiedAI(asset, request = scoped(asset.path)) {
+  const url = scoped(asset.path)
+  let pending = loadingAI.get(url)
+  if (!pending) {
+    pending = (async () => {
+      let cache
+      try {
+        cache = await caches.open(AI_CACHE_NAME)
+        const cached = await cache.match(url)
+        if (cached) return cached
+      } catch {
+        // A denied cache does not prevent verified online inference.
+      }
+      try {
+        const legacy = await verifiedLegacyResponse(asset, legacyCacheNames(await caches.keys()))
+        if (legacy) return legacy
+      } catch {
+        // Unverified historical bytes cannot be served.
+      }
+      // Bypass a stale HTTP cache on retry; the asset's manifest is authoritative.
+      const response = await fetch(request, { cache: 'no-store' })
+      if (!await matchesAIManifest(asset, response)) throw new Error('AI asset verification failed')
+      if (cache) {
+        try { await cache.put(url, response.clone()) } catch {
+          // Quota failure leaves the online response usable, not offline-ready.
+        }
+      }
+      return response
+    })().finally(() => loadingAI.delete(url))
+    loadingAI.set(url, pending)
+  }
+  return pending
+}
+
+async function inspectAI(cache) {
+  const legacyNames = legacyCacheNames(await caches.keys())
+  let legacyBytes = 0
+  const missing = []
+  for (const asset of AI_ASSETS) {
+    const url = scoped(asset.path)
+    if (await cache.match(url)) continue
+    // Serial checks limit peak memory; don't duplicate verified old assets.
+    if (await verifiedLegacyResponse(asset, legacyNames)) legacyBytes += asset.bytes
+    else missing.push(asset)
+  }
+  return { missing, legacyBytes }
+}
+
 async function aiCacheStatus() {
   const cache = await caches.open(AI_CACHE_NAME)
-  const present = await Promise.all(AI_ASSETS.map((asset) => cache.match(scoped(asset.path))))
+  const { missing, legacyBytes } = await inspectAI(cache)
   return {
     totalBytes: AI_ASSETS.reduce((sum, asset) => sum + asset.bytes, 0),
-    missingBytes: AI_ASSETS.reduce((sum, asset, index) => sum + (present[index] ? 0 : asset.bytes), 0),
-    complete: AI_ASSETS.length > 0 && present.every(Boolean),
+    missingBytes: missing.reduce((sum, asset) => sum + asset.bytes, 0),
+    legacyBytes,
+    complete: AI_ASSETS.length > 0 && missing.length === 0,
   }
 }
 
 async function prepareAI() {
   const cache = await caches.open(AI_CACHE_NAME)
-  const missing = []
-  for (const url of AI_URLS) {
-    if (!await cache.match(url)) missing.push(url)
-  }
-  if (missing.length) await cache.addAll(missing)
+  const { missing } = await inspectAI(cache)
+  // Commit each verified item independently; retries only request missing bytes.
+  for (const asset of missing) await loadVerifiedAI(asset)
   return aiCacheStatus()
 }
 
-// Preserve prior downloads only when their bytes match the current release.
-// The shell can still activate if storage, migration or hashing fails.
+// Attempt normal migration; if a copy fails, activation retains the old cache
+// and its exact bytes remain usable through the verified legacy read path.
 async function restoreLegacyAI(keys) {
-  const legacyNames = keys.filter((key) => key.startsWith('sign-language-planet-v4:') && key.endsWith(':' + SCOPE.pathname))
+  const legacyNames = legacyCacheNames(keys)
   if (!legacyNames.length) return
   const target = await caches.open(AI_CACHE_NAME)
-  for (const name of legacyNames) {
-    const legacy = await caches.open(name)
-    for (const asset of AI_ASSETS) {
-      const url = scoped(asset.path)
-      if (await target.match(url)) continue
-      const response = await legacy.match(url)
-      if (!response?.ok) continue
-      const bytes = await response.clone().arrayBuffer()
-      if (bytes.byteLength !== asset.bytes) continue
-      const digest = await crypto.subtle.digest('SHA-256', bytes)
-      const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-      if (hex === asset.sha256) await target.put(url, response)
-    }
+  for (const asset of AI_ASSETS) {
+    const url = scoped(asset.path)
+    if (await target.match(url)) continue
+    const response = await verifiedLegacyResponse(asset, legacyNames)
+    if (response) await target.put(url, response)
   }
 }
 
@@ -91,9 +166,9 @@ self.addEventListener('activate', (event) => {
       keepLegacy = true
     }
     await Promise.all(keys
-      .filter((key) => (/^sign-language-planet-v\d+:/.test(key) || key.startsWith('sign-language-planet-ai:'))
+      .filter((key) => (/^sign-language-planet-v\d+:/.test(key) || isAICache(key))
         && key.endsWith(':' + SCOPE.pathname) && key !== CACHE_NAME && key !== AI_CACHE_NAME
-        && !(keepLegacy && key.startsWith('sign-language-planet-v4:')))
+        && !(keepLegacy && legacyCacheNames([key]).length))
       .map((key) => caches.delete(key)))
     await self.clients.claim()
   })())
@@ -137,10 +212,16 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
+  const asset = AI_BY_URL.get(url.origin + url.pathname)
+  if (asset) {
+    event.respondWith(loadVerifiedAI(asset, request).then(response => response.clone()))
+    return
+  }
+
   event.respondWith((async () => {
     let cache
     try {
-      cache = await caches.open(AI_URLS.has(url.href) ? AI_CACHE_NAME : CACHE_NAME)
+      cache = await caches.open(CACHE_NAME)
       const cached = await cache.match(request, { ignoreVary: true })
       if (cached) return cached
     } catch {

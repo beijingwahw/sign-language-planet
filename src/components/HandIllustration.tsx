@@ -3,6 +3,7 @@ import type { HandMotion, HandShape } from '../types/coach'
 interface HandIllustrationProps {
   shape: HandShape
   playing?: boolean
+  playbackControlled?: boolean
   showMotion?: boolean
   motion?: HandMotion
   className?: string
@@ -38,6 +39,7 @@ function Finger({ path }: { path: string }) {
 export default function HandIllustration({
   shape,
   playing = false,
+  playbackControlled = false,
   showMotion = false,
   motion,
   className = '',
@@ -52,7 +54,7 @@ export default function HandIllustration({
 
   return (
     <svg
-      className={`hand-illustration ${playing ? 'is-playing' : ''} ${motion ? `motion-${motion}` : ''} ${className}`}
+      className={`hand-illustration ${(playing || playbackControlled) ? 'is-playing' : ''} ${playbackControlled && !playing ? 'is-paused' : ''} ${motion ? `motion-${motion}` : ''} ${className}`}
       viewBox="0 0 240 240"
       role="img"
       aria-label={`${label}示意图`}

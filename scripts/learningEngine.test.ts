@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defaultProgress, normalizeProgress } from '../src/lib/storage.ts'
+import { defaultProgress, normalizeProgress, MAX_PRACTICE_RECORDS } from '../src/lib/storage.ts'
 import { reduceLearning } from '../src/lib/learningEngine.ts'
 
 const base = defaultProgress()
@@ -67,7 +67,7 @@ test('learning engine replace atomically swaps imported progress', () => {
 })
 
 test('500→501 activity retention is immediate and identical after restore; duplicates remain events', async () => {
-  const { MAX_ACTIVITY_EVENTS }=await import('../src/lib/storage.ts')
+  const { MAX_ACTIVITY_EVENTS, MAX_PRACTICE_RECORDS }=await import('../src/lib/storage.ts')
   const { getLesson }=await import('../src/data/lessons.ts')
   const oldDay='2026-12-01', currentDay='2026-12-30'
   const full={...defaultProgress(),activityDates:[oldDay,...Array.from({length:MAX_ACTIVITY_EVENTS-1},()=>currentDay)]}
@@ -87,4 +87,15 @@ test('500→501 activity retention is immediate and identical after restore; dup
   assert.equal(reviewed.activityDates.length,MAX_ACTIVITY_EVENTS)
   assert.equal(reviewed.activityDates.at(-1),reviewDay)
   assert.deepEqual(normalizeProgress(JSON.parse(JSON.stringify(reviewed))).activityDates,reviewed.activityDates)
+})
+
+test('practice retention applies consistently at event time and import without changing prior records',()=>{
+  const retained=Array.from({length:MAX_PRACTICE_RECORDS},(_,i)=>({id:'old-'+i,lessonId:'good',score:90,source:'camera' as const,completedAt:'2026-12-31T10:00:00Z'}))
+  const before={...defaultProgress(),practices:retained}
+  const after=reduceLearning(before,{type:'recordPractice',record:{id:'new-photo',lessonId:'good',score:99,source:'photo',completedAt:'2027-01-01T10:00:00Z'},activityDay:'2027-01-01'})
+  assert.equal(after.practices.length,MAX_PRACTICE_RECORDS)
+  assert.equal(after.practices[0].id,'new-photo')
+  assert.equal(after.practices.at(-1)?.id,'old-98')
+  assert.equal(before.practices.at(-1)?.id,'old-99')
+  assert.deepEqual(normalizeProgress(after).practices,after.practices)
 })

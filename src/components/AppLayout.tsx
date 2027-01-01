@@ -20,6 +20,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useLearning } from '../context/learning-context'
 import { getLesson } from '../data/lessons'
 import { useOnboarding } from '../hooks/useOnboarding'
+import { resolvePageTitle } from '../lib/pageTitle'
 import { MOBILE_NAVIGATION_QUERY, navigationAccess } from '../lib/navigationAccess'
 import AccessibilitySettings from './AccessibilitySettings'
 import GuideDialog from './GuideDialog'
@@ -72,6 +73,8 @@ export default function AppLayout() {
   const pageName = location.pathname.startsWith('/lesson/')
     ? '课程详情'
     : PAGE_NAMES[location.pathname] ?? '手语星球'
+
+  useEffect(() => { document.title = resolvePageTitle(location.pathname, location.search) }, [location.pathname, location.search])
 
   useEffect(() => {
     const id = location.hash.slice(1)
@@ -212,7 +215,7 @@ export default function AppLayout() {
             </button>
           </div>
         </header>
-        <main className="app-main" id="main-content">
+        <main className="app-main" id="main-content" tabIndex={-1}>
           {persistenceError && <div className="card persistence-warning" role="status"><p>{persistenceConflict ? '另一标签页已修改记录，当前未保存学习活动仍在本页。为避免覆盖数据，请先导出备份再刷新。' : '本机学习记录写入遇到问题。你仍可学习；离开前请重试或导出备份。未成功的笔记或恢复操作请在原处重试。'}</p>{persistenceConflict ? <Link className="button button-secondary" to="/progress">前往备份</Link> : <button type="button" className="button button-secondary" onClick={retryPersistence}>重试保存当前记录</button>}</div> }
           <Outlet />
         </main>

@@ -147,7 +147,7 @@ export default function LessonDetail() {
           {recallActive ? <StepRecall key={lesson.id} lesson={lesson} /> : <>
           <div className="demo-stage">
             <span className="demo-decoration demo-decoration-left">{lesson.category}</span>
-            <HandIllustration shape={lesson.shape} playing={playing && hasMotion && allowsAnimation} showMotion={hasMotion} motion={lesson.motion} />
+            <HandIllustration shape={lesson.shape} playing={playing && hasMotion && allowsAnimation} playbackControlled={hasMotion && allowsAnimation} showMotion={hasMotion} motion={lesson.motion} />
             {hasMotion && <button className="demo-play-control" disabled={!allowsAnimation} onClick={() => setPlaying((value) => !value)} aria-label={!allowsAnimation ? '已减少动画' : playing ? '暂停示范' : '播放示范'} title={!allowsAnimation ? '已减少动画' : playing ? '暂停示范' : '播放示范'}>{playing && allowsAnimation ? <Pause size={19} /> : <Play size={19} />}</button>}
             <span className="demo-stage-label">{lesson.shapeLabel}</span>
           </div>

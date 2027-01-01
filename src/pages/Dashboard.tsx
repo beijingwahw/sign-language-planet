@@ -20,11 +20,12 @@ import { useLearning } from '../context/learning-context'
 import { getLesson, LESSONS } from '../data/lessons'
 
 export default function Dashboard() {
-  const { progress, stats } = useLearning()
+  const { progress, stats, persistenceError } = useLearning()
   const nextLesson = LESSONS.find((lesson) => !progress.completed.includes(lesson.id))
     ?? getLesson(progress.lastLessonId)
     ?? LESSONS[0]
-  const goalCompleted = Number(stats.todayLesson) + Number(stats.todayPractice)
+  const goalCompleted = Number(stats.dailyGoal.reached)
+  const hasReviews = Object.keys(progress.reviews).length > 0
   const { days: weekDays, todayIndex } = stats.calendar
 
   return (
@@ -48,7 +49,7 @@ export default function Dashboard() {
               <Link to={`/lesson/${nextLesson.id}`} className="button button-light">
                 {progress.completed.length > 0 ? '继续学习' : '开始第一课'}<ArrowRight size={17} />
               </Link>
-              <Link to={`/practice?lesson=${nextLesson.id}`} className="hero-text-link"><Hand size={18} />试试 AI 练习</Link>
+              <Link to={`/practice?lesson=${nextLesson.id}`} className="hero-text-link"><Hand size={18} />试试 AI 练习（可选）</Link>
             </div>
           </div>
           <div className="hero-visual" aria-hidden="true">
@@ -64,18 +65,18 @@ export default function Dashboard() {
 
         <section className="daily-goal-card card">
           <div className="card-title-row"><span className="icon-tile icon-tile-peach"><Target size={20} /></span><span className="small-label">每天进步一点点</span></div>
-          <div className="goal-card-heading"><h2>今日小目标</h2><ProgressRing value={goalCompleted * 50} label={`${goalCompleted}/2`} /></div>
+          <div className="goal-card-heading"><h2>今日小目标</h2><ProgressRing value={goalCompleted * 100} label={`${goalCompleted}/1`} /></div>
           <div className="daily-task-list">
-            <Link to={`/lesson/${nextLesson.id}`} className={stats.todayLesson ? 'is-done' : ''}>
-              {stats.todayLesson ? <Check size={16} /> : <Circle size={16} />}
+            <Link to={`/lesson/${nextLesson.id}`} className={stats.dailyGoal.lesson ? 'is-done' : ''}>
+              {stats.dailyGoal.lesson ? <Check size={16} /> : <Circle size={16} />}
               <span>完成一节课程</span><ChevronRight size={15} />
             </Link>
-            <Link to={`/practice?lesson=${nextLesson.id}`} className={stats.todayPractice ? 'is-done' : ''}>
-              {stats.todayPractice ? <Check size={16} /> : <Circle size={16} />}
-              <span>完成一次摄像头或照片分析</span><ChevronRight size={15} />
-            </Link>
+            {hasReviews && <Link to="/review" className={stats.dailyGoal.review ? 'is-done' : ''}>
+              {stats.dailyGoal.review ? <Check size={16} /> : <Circle size={16} />}
+              <span>记录一次复习自评</span><ChevronRight size={15} />
+            </Link>}
           </div>
-          <p className="goal-encouragement">不必着急，自己的节奏刚刚好。</p>
+          <p className="goal-encouragement">学一课或复习一课，任选其一，无需摄像头。{stats.dailyGoal.reached && persistenceError && <span> 当前会话已有进度，保存仍待确认。</span>}</p>
         </section>
       </div>
 

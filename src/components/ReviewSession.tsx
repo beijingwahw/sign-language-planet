@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, BookOpenCheck, Check, ChevronLeft, Lightbulb, RotateCcw } from 'lucide-react'
+import { ArrowRight, BookOpenCheck, Check, ChevronLeft, Lightbulb, Pause, Play, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAccessibility } from '../context/accessibility-context'
 import type { Lesson } from '../data/lessons'
@@ -22,6 +22,7 @@ export default function ReviewSession({ lesson, entry, early, submitting, onClos
   const { allowsAnimation } = useAccessibility()
   const [showAnswer, setShowAnswer] = useState(false)
   const [step, setStep] = useState(0)
+  const [playing, setPlaying] = useState(true)
   const [cueIndex, setCueIndex] = useState(() => getReviewCue(lesson.id, entry.reviewCount).index)
   const cue = getReviewCue(lesson.id, cueIndex)
   const phaseHeading = useRef<HTMLHeadingElement>(null)
@@ -68,8 +69,9 @@ export default function ReviewSession({ lesson, entry, early, submitting, onClos
         <section aria-label="查看示范并自评">
           <h3 ref={phaseHeading} tabIndex={-1} className="review-reveal-heading">查看示范，再自评</h3>
           <div className={`review-session-demo theme-${lesson.theme}`}>
-            <div className="review-session-hand"><HandIllustration shape={lesson.shape} motion={lesson.motion} showMotion={lesson.motion !== undefined} playing={lesson.motion !== undefined && allowsAnimation} /></div>
+            <div className="review-session-hand"><HandIllustration shape={lesson.shape} motion={lesson.motion} showMotion={lesson.motion !== undefined} playing={playing && lesson.motion !== undefined && allowsAnimation} playbackControlled={lesson.motion !== undefined && allowsAnimation} /></div>
             <strong>{lesson.shapeLabel}</strong>
+            {lesson.motion && allowsAnimation && <button type="button" className="button button-secondary review-motion-toggle" onClick={() => setPlaying(value => !value)}>{playing ? <Pause size={15} /> : <Play size={15} />}{playing ? '暂停复习示范' : '继续复习示范'}</button>}
           </div>
           <div className="review-session-steps" role="group" aria-label="复习动作步骤">
             {lesson.steps.map((item, index) => <button key={item.title} className={step === index ? 'active' : ''} aria-pressed={step === index} aria-current={step === index ? 'step' : undefined} onClick={() => setStep(index)}><span>{index + 1}</span>{item.title}</button>)}

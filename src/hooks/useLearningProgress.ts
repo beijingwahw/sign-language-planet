@@ -9,6 +9,7 @@ import { createProgressQueue, refreshProgressTransaction, startProgressTransacti
 import type { LearningEvent } from '../lib/learningEngine'
 import { useToday } from './useToday'
 import { summarizePracticeEvidence } from '../lib/practiceEvidence'
+import { summarizeDailyGoal } from '../lib/dailyGoal'
 import { summarizeActivityCalendar } from '../lib/activityCalendar'
 
 export function useLearningProgress() {
@@ -91,7 +92,7 @@ export function useLearningProgress() {
     const calendar = summarizeActivityCalendar(progress.activityDates,today)
     const practiceEvidence = summarizePracticeEvidence(progress.practices, todayKey)
     const reviewValues = Object.values(progress.reviews)
-    return { calendar, streak:calendar.streak, weekCount:calendar.weekCount, ...practiceEvidence, todayLesson: Object.values(progress.completedAt).some((date) => localDay(new Date(date)) === todayKey), dueReviews: reviewValues.filter((entry) => isReviewDue(entry, today)).length, reviewCount: reviewValues.reduce((total, entry) => total + entry.reviewCount, 0) }
+    return { calendar, streak:calendar.streak, weekCount:calendar.weekCount, ...practiceEvidence, dailyGoal:summarizeDailyGoal(progress,today), dueReviews: reviewValues.filter((entry) => isReviewDue(entry, today)).length, reviewCount: reviewValues.reduce((total, entry) => total + entry.reviewCount, 0) }
   }, [progress, today])
   return { progress, stats, today, persistenceError, persistenceConflict, retryPersistence, completeLesson, toggleFavorite, setLastLesson, recordPractice, submitQuiz, markReview, saveLessonNote, replaceProgress, setWeeklyGoal, resetProgress }
 }

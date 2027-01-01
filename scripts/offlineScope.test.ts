@@ -20,10 +20,12 @@ function harness(scope: string) {
   const contents = new Map<string, Map<string, Response>>()
   const pathname = new URL(scope).pathname
   const cacheName = 'sign-language-planet-v5:' + buildId + ':' + pathname
-  const aiCacheName = 'sign-language-planet-ai:' + aiId + ':' + pathname
+  const aiCacheName = 'sign-language-planet-ai-verified-v1:' + aiId + ':' + pathname
   const legacy = 'sign-language-planet-v4:legacy:' + pathname
+  const unverified = 'sign-language-planet-ai:' + aiId + ':' + pathname
   const entry = new URL('index.html', scope).href
   let offline = false, rejectAI = false, rejectPut = false, claimed = false
+  const wrongBodies = new Map<string, Uint8Array | string>()
   const maps = (name: string) => {
     if (!contents.has(name)) contents.set(name, new Map())
     return contents.get(name)!
@@ -31,6 +33,7 @@ function harness(scope: string) {
   function network(url: string) {
     requests.push(url)
     if (offline || (rejectAI && url.includes('/ai/'))) throw new Error('offline or AI unavailable')
+    if (wrongBodies.has(url)) return new Response(wrongBodies.get(url))
     return new Response(url === entry
       ? '<script src="' + new URL('assets/app.js', scope).pathname + '"></script><link href="/other/assets/no.css"><script src="https://outside.example/assets/no.js"></script>'
       : payload(url.slice(scope.length)))
@@ -50,8 +53,9 @@ function harness(scope: string) {
       },
     }
   }
+  let digests = 0
   runInNewContext(source, {
-    URL, Response, Uint8Array, crypto: webcrypto,
+    URL, Response, Uint8Array, crypto: {subtle:{digest:async(...args:Parameters<typeof webcrypto.subtle.digest>)=>{digests++;return webcrypto.subtle.digest(...args)}}},
     self: {
       registration: { scope },
       addEventListener: (name: string, listener: (event: any) => void) => handlers.set(name, listener),
@@ -86,7 +90,7 @@ function harness(scope: string) {
     return result
   }
   return {
-    requests, batches, deleted, contents, lifecycle, fetchEvent, message, cacheName, aiCacheName, legacy, maps,
+    requests, batches, deleted, contents, lifecycle, fetchEvent, message, cacheName, aiCacheName, legacy, unverified, maps, wrongBodies, digests:()=>digests,
     goOffline: () => { offline = true }, goOnline: () => { offline = false },
     rejectAI: (value: boolean) => { rejectAI = value }, rejectPut: (value: boolean) => { rejectPut = value },
     claimed: () => claimed,
@@ -137,11 +141,12 @@ test('explicit AI preparation retries only missing variants and shares downloade
   assert.deepEqual(await h.message('prepare-ai-cache'), { ok: false })
   assert.equal((await h.message('ai-cache-status')).status.complete, false)
   h.rejectAI(false)
+  const requestStart=h.requests.length
   const [one, two] = await Promise.all([h.message('prepare-ai-cache'), h.message('prepare-ai-cache')])
   assert.equal(one.status.complete, true)
   assert.deepEqual(one, two)
-  assert.deepEqual(h.batches.at(-1), aiAssets.slice(1).map((asset) => base + asset.path))
-  assert.equal(h.batches.length, 3) // shell, failed AI, one coalesced successful AI
+  assert.deepEqual(h.requests.slice(requestStart), aiAssets.slice(1).map((asset) => base + asset.path))
+  assert.equal(h.batches.length, 1) // only shell uses addAll
   assert.equal(h.contents.get(h.aiCacheName)!.size, 7)
   h.goOffline()
   assert.equal((await (await h.fetchEvent(model, 'same-origin'))!.text()), payload(aiAssets[0].path).toString())
@@ -183,4 +188,111 @@ test('shell changes preserve AI identity; any AI asset change changes the packag
   assert.equal(one.match(/const AI_ID = (.*)/)![1], next.match(/const AI_ID = (.*)/)![1])
   assert.notEqual(next.match(/const AI_ID = (.*)/)![1], newAI.match(/const AI_ID = (.*)/)![1])
   assert.notEqual(next.match(/const BUILD_ID = (.*)/)![1], newAI.match(/const BUILD_ID = (.*)/)![1])
+})
+
+test('quota-constrained retained AI is usable only after exact manifest validation, without fetching or copying', async () => {
+  const base = 'https://example.test/sign-language-planet/'
+  const h = harness(base)
+  for (const asset of aiAssets) h.maps(h.legacy).set(base + asset.path, new Response(payload(asset.path)))
+  await h.lifecycle('install')
+  h.rejectPut(true)
+  await h.lifecycle('activate')
+  assert.equal(h.claimed(), true)
+  assert.ok(h.contents.has(h.legacy))
+  assert.equal(h.contents.get(h.aiCacheName)!.size, 0)
+  h.goOffline()
+  const prior=h.requests.length
+  const status=(await h.message('ai-cache-status')).status
+  assert.equal(status.complete,true)
+  assert.equal(status.missingBytes,0)
+  assert.equal(status.legacyBytes,status.totalBytes)
+  assert.deepEqual((await h.message('prepare-ai-cache')).status,status)
+  for (const asset of aiAssets) {
+    assert.equal(await (await h.fetchEvent(base+asset.path,'same-origin'))!.text(),payload(asset.path).toString())
+  }
+  assert.equal(h.requests.length,prior)
+  assert.equal((await h.message('shell-cache-status')).status.complete,true)
+  // Do not trust a previous verification if the retained entry changes.
+  const asset=aiAssets[0]
+  h.maps(h.legacy).set(base+asset.path,new Response(Buffer.alloc(asset.bytes,65)))
+  assert.equal((await h.message('ai-cache-status')).status.missingBytes,asset.bytes)
+  assert.equal((await h.message('ai-cache-status')).status.complete,false)
+  await assert.rejects(h.fetchEvent(base+asset.path,'same-origin'))
+  h.goOnline()
+  assert.equal((await h.fetchEvent(base+asset.path,'same-origin'))!.ok,true)
+  assert.equal(h.contents.has(h.legacy),true)
+})
+
+
+test('ordinary HTTP-success wrong bytes cannot poison readiness or inference; retry fetches only the missing item',async()=>{
+  const base='https://example.test/sign-language-planet/'
+  const h=harness(base)
+  await h.lifecycle('install')
+  await h.lifecycle('activate')
+  const model=base+aiAssets[0].path
+  const last=base+aiAssets.at(-1)!.path
+  h.wrongBodies.set(model,'<html>maintenance</html>')
+  await assert.rejects(h.fetchEvent(model,'same-origin'),/verification failed/)
+  assert.equal((await h.message('ai-cache-status')).status.missingBytes,aiAssets.reduce((sum,a)=>sum+a.bytes,0))
+  h.wrongBodies.delete(model)
+  h.wrongBodies.set(last,Buffer.alloc(aiAssets.at(-1)!.bytes,65))
+  assert.deepEqual(await h.message('prepare-ai-cache'),{ok:false})
+  const partial=await h.message('ai-cache-status')
+  assert.equal(partial.status.complete,false)
+  assert.equal(partial.status.missingBytes,aiAssets.at(-1)!.bytes)
+  assert.equal(h.contents.get(h.aiCacheName)!.size,6)
+  assert.equal(h.contents.get(h.aiCacheName)!.has(last),false)
+  h.wrongBodies.delete(last)
+  const start=h.requests.length
+  assert.equal((await h.message('prepare-ai-cache')).status.complete,true)
+  assert.deepEqual(h.requests.slice(start),[last])
+  const digests=h.digests()
+  await h.message('ai-cache-status')
+  await h.message('ai-cache-status')
+  assert.equal(h.digests(),digests,'verified ordinary cache should not rehash its full pack every poll')
+  h.goOffline()
+  assert.equal(await (await h.fetchEvent(last,'same-origin'))!.text(),payload(aiAssets.at(-1)!.path).toString())
+  assert.match(await (await h.fetchEvent(base+'review','navigate'))!.text(),/assets\/app.js/)
+})
+
+test('unverified previous AI namespace is revalidated asset by asset and never trusted by URL presence',async()=>{
+  const base='https://example.test/sign-language-planet/'
+  const h=harness(base)
+  const first=base+aiAssets[0].path,second=base+aiAssets[1].path
+  h.maps(h.unverified).set(first,new Response(payload(aiAssets[0].path)))
+  h.maps(h.unverified).set(second,new Response(Buffer.alloc(aiAssets[1].bytes,65)))
+  await h.lifecycle('install')
+  await h.lifecycle('activate')
+  assert.equal(h.contents.get(h.aiCacheName)!.size,1)
+  assert.ok(h.contents.get(h.aiCacheName)!.has(first))
+  assert.equal(h.contents.get(h.aiCacheName)!.has(second),false)
+  assert.ok(h.deleted.includes(h.unverified))
+  h.goOffline()
+  assert.equal(await (await h.fetchEvent(first,'same-origin'))!.text(),payload(aiAssets[0].path).toString())
+  await assert.rejects(h.fetchEvent(second,'same-origin'))
+  assert.equal((await h.message('ai-cache-status')).status.complete,false)
+})
+
+test('a quota-constrained old unverified namespace keeps only exact bytes usable and does not affect other scopes',async()=>{
+  const base='https://example.test/sign-language-planet/'
+  const h=harness(base)
+  const first=base+aiAssets[0].path,second=base+aiAssets[1].path
+  const foreign='sign-language-planet-ai:old:/other/'
+  h.maps(foreign).set(second,new Response(payload(aiAssets[1].path)))
+  h.maps(h.unverified).set(first,new Response(payload(aiAssets[0].path)))
+  h.maps(h.unverified).set(second,new Response(Buffer.alloc(aiAssets[1].bytes,65)))
+  await h.lifecycle('install')
+  h.rejectPut(true)
+  await h.lifecycle('activate')
+  assert.equal(h.claimed(),true)
+  assert.ok(h.contents.has(h.unverified))
+  assert.ok(h.contents.has(foreign))
+  assert.deepEqual(h.deleted,[])
+  h.goOffline()
+  const status=(await h.message('ai-cache-status')).status
+  assert.equal(status.legacyBytes,aiAssets[0].bytes)
+  assert.equal(status.complete,false)
+  assert.equal(await (await h.fetchEvent(first+'?retry=1','same-origin'))!.text(),payload(aiAssets[0].path).toString())
+  await assert.rejects(h.fetchEvent(second,'same-origin'))
+  assert.equal((await h.message('shell-cache-status')).status.complete,true)
 })

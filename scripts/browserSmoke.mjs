@@ -3,6 +3,9 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { startPagesPreview } from './pagesPreview.mjs'
+import { probePaddedPhotoAspect } from './browserAspectProbe.mjs'
+import { verifyCameraFreeGoal } from './browserCameraFreeGoal.mjs'
+import { verifyLessonContrast } from './browserLessonContrast.mjs'
 
 const require=createRequire(import.meta.url)
 const root=resolve('dist')
@@ -140,6 +143,34 @@ try {
   await page.setViewportSize({width:320,height:720})
   await page.waitForFunction(()=>document.querySelector('#primary-navigation')?.hasAttribute('inert')&&document.querySelector('.mobile-menu')?.getAttribute('aria-expanded')==='false')
   console.log(JSON.stringify({phase,geometry,skip,menu,focusWrap:true,escapeReturn:true,resizeClosed:true}))
+  phase='page-title-and-skip-link'
+  await page.goto(preview.baseURL)
+  await page.waitForFunction(()=>document.title==='学习首页 · 手语星球')
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'跳至主要内容')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>document.activeElement?.id==='main-content')
+  await page.goto(preview.baseURL+'lesson/hello')
+  await page.waitForFunction(()=>document.title==='你好 · 课程详情 · 手语星球')
+  await page.goto(preview.baseURL+'practice?lesson=good')
+  await page.waitForFunction(()=>document.title.includes('AI 练习室')&&!document.title.includes('课程详情'))
+  const previousTitle=await page.title()
+  await page.getByRole('combobox',{name:'选择练习课程'}).selectOption('thanks')
+  await page.waitForFunction(previous=>document.title!==previous&&document.title.includes('谢谢'),previousTitle)
+  console.log(JSON.stringify({phase,skipFocusedMain:true,routeTitlesDistinct:true}))
+  phase='motion-pause-resume'
+  for(const [lesson,selector] of [['hello','.demo-stage .hand-drawing'],['thanks','.demo-stage .thumb-bend-group']]){
+    await page.goto(preview.baseURL+'lesson/'+lesson)
+    await page.waitForFunction(sel=>document.querySelector(sel)?.getAnimations()[0]?.currentTime>100,selector)
+    await page.getByRole('button',{name:'暂停示范'}).click()
+    await page.waitForFunction(sel=>document.querySelector(sel)?.getAnimations()[0]?.playState==='paused',selector)
+    const paused=await page.locator(selector).evaluate(el=>({time:el.getAnimations()[0].currentTime,transform:getComputedStyle(el).transform}))
+    await page.waitForTimeout(250)
+    assert.deepEqual(await page.locator(selector).evaluate(el=>({time:el.getAnimations()[0].currentTime,transform:getComputedStyle(el).transform})),paused)
+    await page.getByRole('button',{name:'播放示范'}).click()
+    await page.waitForFunction(({sel,time})=>document.querySelector(sel)?.getAnimations()[0]?.currentTime>time+50,{sel:selector,time:paused.time})
+  }
+  console.log(JSON.stringify({phase,wavePaused:true,thumbBendPaused:true,resumedSameTimeline:true}))
   phase='online-narrow-keyboard'
   await context.setOffline(false)
   await page.goto(preview.baseURL+'lesson/hello')
@@ -226,7 +257,16 @@ try {
   await page.goto(preview.baseURL)
   await page.getByText('本周目标 2/3 次学习',{exact:false}).waitFor()
   console.log(JSON.stringify({phase,goalRestored:3,previousGoal:14,resetEligible:true,weekCount:2,futureDatePreserved:true}))
+  phase='padded-photo-aspect-observation'
+  // Real MediaPipe observation only: no assertion of geometry equivalence or
+  // language accuracy. This disposable context contains synthetic data.
+  try { console.log(JSON.stringify({phase,...await probePaddedPhotoAspect(page,preview.baseURL)})) }
+  catch(error) { console.log(JSON.stringify({phase,comparable:false,error:String(error)})) }
   await context.close()
+  phase='camera-free-daily-goal'
+  console.log(JSON.stringify({phase,...await verifyCameraFreeGoal(browser,preview.baseURL)}))
+  phase='lesson-instruction-contrast'
+  console.log(JSON.stringify({phase,...await verifyLessonContrast(browser,preview.baseURL)}))
   console.log('BROWSER SMOKE PASS (synthetic sample, narrow keyboard and offline deep route; no physical camera or screen reader)')
 } catch(error) {
   console.error('BROWSER SMOKE FAILED in '+phase,error)

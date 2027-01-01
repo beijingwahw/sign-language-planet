@@ -41,6 +41,7 @@ export interface ProgressState {
 
 export const STORAGE_KEY = 'sign-language-planet.progress.v1'
 export const MAX_ACTIVITY_EVENTS = 500
+export const MAX_PRACTICE_RECORDS = 100
 
 // Activity dates represent individual learning events, not a set of days.
 // Apply the existing storage retention limit at the moment an event is added.
@@ -165,7 +166,7 @@ export function normalizeProgress(input: unknown): ProgressState {
           && typeof item.score === 'number' && Number.isFinite(item.score)
           && typeof item.completedAt === 'string' && Number.isFinite(Date.parse(item.completedAt))
           && (item.source === 'camera' || item.source === 'sample' || item.source === 'photo')
-      }).map((record) => ({ ...record, score: Math.max(0, Math.min(100, record.score)) })).slice(0, 100)
+      }).map((record) => ({ ...record, score: Math.max(0, Math.min(100, record.score)) })).slice(0, MAX_PRACTICE_RECORDS)
     : []
   const completedAt = loadCompletedAt(value.completedAt, completed)
   const quizResults = loadQuizResults(value.quizResults, lessonIds)

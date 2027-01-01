@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, BookOpenCheck, CalendarCheck, Check, CheckCircle2, Clock3, Info } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import ReviewSession from '../components/ReviewSession'
@@ -42,6 +42,20 @@ export default function ReviewPage() {
   const [session, setSession] = useState<{ lesson: Lesson; entry: ReviewEntry; early: boolean } | null>(null)
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const confirmationRef = useRef<HTMLDivElement>(null)
+  const focusReceipt = useRef(false)
+  useEffect(() => {
+    if (!confirmation || !focusReceipt.current) return
+    // The previous action button may disappear when the review is recorded.
+    // Give the native dialog time to complete its own focus restoration.
+    const frame = window.requestAnimationFrame(() => {
+      confirmationRef.current?.focus()
+      focusReceipt.current = false
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [confirmation])
+
   const scheduled = LESSONS.flatMap((lesson) => {
     const entry = progress.reviews[lesson.id]
     return entry ? [{ lesson, entry }] : []
@@ -51,12 +65,15 @@ export default function ReviewPage() {
   const nextLesson = getLesson(progress.lastLessonId) ?? LESSONS[0]
 
   function startReview(lesson: Lesson, entry: ReviewEntry, early: boolean) {
+    if (submitting) return
+    focusReceipt.current = false
     setConfirmation(null)
     setSession({ lesson, entry, early })
   }
 
   async function handleReviewOutcome(outcome: ReviewResult) {
     if (!session || submitting) return
+    focusReceipt.current = true
     setSubmitting(true)
     const result = await markReview(session.lesson.id, outcome, session.early)
     setSubmitting(false)
@@ -71,6 +88,7 @@ export default function ReviewPage() {
   return (
     <div className="review-page">
       <PageHeading
+        headingRef={headingRef}
         eyebrow="复习计划 · 让知识留下来"
         title="温故，才能知新"
         description="根据真实学习记录安排复习，不急不躁，按自己的节奏记住每一个手形。"
@@ -81,7 +99,7 @@ export default function ReviewPage() {
         <div className="review-stat-card"><span>已安排计划</span><strong>{scheduled.length}<small>课</small></strong><p>来自真实课程与自测记录</p></div>
         <div className="review-stat-card"><span>累计复习</span><strong>{stats.reviewCount}<small>次</small></strong><p>每次自评，都调整下一次日期</p></div>
       </div>
-      {confirmation && <div className="review-confirmation" role="status"><CheckCircle2 size={20} /><p>{confirmation}</p><button className="text-button" onClick={() => setConfirmation(null)}>知道了</button></div>}
+      {confirmation && <div ref={confirmationRef} tabIndex={-1} className="review-confirmation" role="status"><CheckCircle2 size={20} /><p>{confirmation}</p><button className="text-button" onClick={() => { headingRef.current?.focus(); setConfirmation(null) }}>知道了</button></div>}
 
       {scheduled.length === 0 ? (
         <section className="review-empty-state">
@@ -108,7 +126,7 @@ export default function ReviewPage() {
         </>
       )}
       <aside className="review-method-note"><Info size={19} /><div><h3>复习间隔如何工作？</h3><p>复习时先回忆试做，再对照示范进行自评。每次选择“已经掌握”，下次复习会进入 3、7、14、30 天的后续间隔；“还需巩固”会重新回到次日复习。你的自评只用于调整自己的计划，不是 AI 对记忆能力的判断。</p></div></aside>
-      {session && <ReviewSession key={session.lesson.id} lesson={session.lesson} entry={session.entry} early={session.early} submitting={submitting} onClose={() => setSession(null)} onOutcome={handleReviewOutcome} />}
+      {session && <ReviewSession key={session.lesson.id} lesson={session.lesson} entry={session.entry} early={session.early} submitting={submitting} onClose={() => { focusReceipt.current = false; setSession(null) }} onOutcome={handleReviewOutcome} />}
     </div>
   )
 }
